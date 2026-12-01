@@ -276,7 +276,7 @@ Continuing asks whether `lat check` may be enforced through coding agent hooks i
 
 Opted-in Pi and OpenCode plugins share one template each; init injects the workflow, which gates the completion callback and selects the reminder wording. Their callback only runs `lat check`. `AGENTS.md`, Copilot instructions, and Cursor rules use the stable templates unless the workflow is commit.
 
-Runtime hooks and [[cli#gen]] apply the same rule through [[src/cli/experiments.ts#usesCommitChecks]], so the fallback needs no saved answer and init asks again on each run.
+Runtime hooks and [[cli#gen]] apply the same rule through [[src/cli/experiments.ts#usesCommitChecks]], so the completion fallback needs no saved answer and init asks again on each run. Stop hooks also honor a recorded `manual` opt-out via [[src/fork/antigravity-hook.ts#isManualValidationOptOut]] (see [[cli#hook#Stop]]).
 
 A project that later gains a repository has silent stop hooks until init is rerun. To close that gap, init records the opted-in workflow in `lat.md/.cache/lat_init.json`, read by [[packages/core/src/init-version.ts#readInitValidation]]. A full [[cli#check]] that finds a completion or manual setup inside a Git worktree warns that a pre-commit hook would serve better and asks the user to rerun `lat init`. Only such projects pay for the Git probe.
 
@@ -461,7 +461,7 @@ Only the staged configuration applies in either validation mode; unstaged exclus
 
 The default workflow validates at completion. Opted-in projects inside a Git worktree treat Claude/Codex Stop and Cursor stop commands as silent no-ops, including stale installed handlers.
 
-[[src/cli/experiments.ts#usesCommitChecks]] makes that decision on each invocation. Opted-in projects without Git keep validating here.
+[[src/cli/experiments.ts#usesCommitChecks]] makes that decision on each invocation. Opted-in projects without Git keep validating here unless `lat init` recorded `validation: "manual"` in `lat_init.json`, in which case [[src/fork/antigravity-hook.ts#isManualValidationOptOut]] silences Stop hooks so bundled plugins honor the opt-out (see [[antigravity#Antigravity and Gemini Support#Lifecycle hook mapping]]).
 
 Conditionally continues Claude or Codex — only when something is actually wrong. Both agents use the same `decision: "block"` response and `stop_hook_active` loop guard.
 

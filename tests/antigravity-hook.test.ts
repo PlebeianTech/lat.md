@@ -1,7 +1,13 @@
 import { describe, it, expect } from 'vitest';
+import { execFileSync, spawnSync } from 'node:child_process';
 import { mkdirSync, mkdtempSync, writeFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { pathToFileURL } from 'node:url';
+import {
+  writeInitMeta,
+  type InitValidation,
+} from '@plebeiantech/lat.md-core/init-version';
 import { writeExperiments } from '../src/cli/experiments.js';
 import {
   extractLastUserPrompt,
@@ -10,7 +16,34 @@ import {
   handleAntigravityPostToolUse,
   handleAntigravityStop,
   handleAntigravityHook,
+  isManualValidationOptOut,
 } from '../src/fork/antigravity-hook.js';
+
+const cliPath = join(import.meta.dirname, '..', 'src', 'cli', 'index.ts');
+const tsxLoader = pathToFileURL(
+  join(import.meta.dirname, '../node_modules/tsx/dist/loader.mjs'),
+).href;
+
+function runCliHook(
+  agent: string,
+  event: string,
+  cwd: string,
+): { stdout: string; stderr: string; exitCode: number } {
+  const result = spawnSync(
+    process.execPath,
+    ['--import', tsxLoader, cliPath, 'hook', agent, event],
+    {
+      cwd,
+      encoding: 'utf-8',
+      input: JSON.stringify({ stop_hook_active: false }),
+    },
+  );
+  return {
+    stdout: result.stdout ?? '',
+    stderr: result.stderr ?? '',
+    exitCode: result.status ?? 1,
+  };
+}
 
 describe('antigravity hook handler', () => {
   describe('extractLastUserPrompt', () => {
@@ -192,32 +225,145 @@ describe('antigravity hook handler', () => {
 
     describe('with a failing lat check', () => {
       async function withBrokenProject(
-        commitHooks: boolean,
+        options: {
+          commitHooks: boolean;
+          git?: boolean;
+          validation?: InitValidation;
+          malformedInitMeta?: boolean;
+        },
         run: (projectDir: string) => Promise<void>,
       ) {
         const projectDir = mkdtempSync(join(tmpdir(), 'lat-agy-stop-'));
         try {
-          mkdirSync(join(projectDir, 'lat.md'));
+          if (options.git) {
+            execFileSync('git', ['-c', 'init.templateDir=', 'init', '-q'], {
+              cwd: projectDir,
+              stdio: 'pipe',
+            });
+          }
+          const latDir = join(projectDir, 'lat.md');
+          mkdirSync(latDir);
           writeFileSync(
-            join(projectDir, 'lat.md', 'notes.md'),
+            join(latDir, 'notes.md'),
             '# Notes\n\nSee [[missing#Nowhere]].\n',
           );
-          writeExperiments(projectDir, { 'commit-hooks': commitHooks });
+          writeExperiments(projectDir, { 'commit-hooks': options.commitHooks });
+          if (options.validation) {
+            writeInitMeta(latDir, {}, options.validation);
+          } else if (options.malformedInitMeta) {
+            mkdirSync(join(latDir, '.cache'), { recursive: true });
+            writeFileSync(join(latDir, '.cache', 'lat_init.json'), '{invalid');
+          }
           await run(projectDir);
         } finally {
           rmSync(projectDir, { recursive: true, force: true });
         }
       }
 
-      it('allows the stop when the commit-hooks experiment is enabled', () =>
-        withBrokenProject(true, async (projectDir) => {
+      it('allows the stop when commit-hooks is enabled inside a Git worktree', () =>
+        withBrokenProject({ commitHooks: true, git: true }, async (projectDir) => {
           const input = JSON.stringify({ workspacePaths: [projectDir] });
           const output = await handleAntigravityStop(input, false);
           expect(output).toEqual({});
         }));
 
+      it('continues with a reason when commit-hooks is enabled outside Git without manual opt-out', () =>
+        withBrokenProject({ commitHooks: true, git: false }, async (projectDir) => {
+          const input = JSON.stringify({ workspacePaths: [projectDir] });
+          const output = await handleAntigravityStop(input, false);
+          expect(output.decision).toBe('continue');
+          expect(output.reason).toBeTruthy();
+
+          const claude = runCliHook('claude', 'Stop', projectDir);
+          expect(claude.exitCode).toBe(0);
+          expect(JSON.parse(claude.stdout).decision).toBe('block');
+        }));
+
+      it('allows Antigravity Stop and silences claude/codex/cursor stop when validation is manual outside Git', () =>
+        withBrokenProject(
+          { commitHooks: true, git: false, validation: 'manual' },
+          async (projectDir) => {
+            expect(isManualValidationOptOut(join(projectDir, 'lat.md'))).toBe(
+              true,
+            );
+            const input = JSON.stringify({ workspacePaths: [projectDir] });
+            const output = await handleAntigravityStop(input, false);
+            expect(output).toEqual({});
+
+            for (const [agent, event] of [
+              ['claude', 'Stop'],
+              ['codex', 'Stop'],
+              ['cursor', 'stop'],
+            ] as const) {
+              const res = runCliHook(agent, event, projectDir);
+              expect(res.exitCode).toBe(0);
+              expect(res.stdout + res.stderr).toBe('');
+            }
+          },
+        ));
+
+      it('continues and blocks when validation is completion outside Git', () =>
+        withBrokenProject(
+          { commitHooks: true, git: false, validation: 'completion' },
+          async (projectDir) => {
+            expect(isManualValidationOptOut(join(projectDir, 'lat.md'))).toBe(
+              false,
+            );
+            const input = JSON.stringify({ workspacePaths: [projectDir] });
+            const output = await handleAntigravityStop(input, false);
+            expect(output.decision).toBe('continue');
+            expect(output.reason).toBeTruthy();
+
+            const claude = runCliHook('claude', 'Stop', projectDir);
+            expect(claude.exitCode).toBe(0);
+            expect(JSON.parse(claude.stdout).decision).toBe('block');
+
+            const codex = runCliHook('codex', 'Stop', projectDir);
+            expect(codex.exitCode).toBe(0);
+            expect(JSON.parse(codex.stdout).decision).toBe('block');
+
+            const cursor = runCliHook('cursor', 'stop', projectDir);
+            expect(cursor.exitCode).toBe(0);
+            expect(JSON.parse(cursor.stdout).followup_message).toContain(
+              'lat check',
+            );
+          },
+        ));
+
+      it('continues and blocks when commit-hooks is disabled even with stale manual validation', () =>
+        withBrokenProject(
+          { commitHooks: false, git: false, validation: 'manual' },
+          async (projectDir) => {
+            expect(isManualValidationOptOut(join(projectDir, 'lat.md'))).toBe(
+              false,
+            );
+            const input = JSON.stringify({ workspacePaths: [projectDir] });
+            const output = await handleAntigravityStop(input, false);
+            expect(output.decision).toBe('continue');
+            expect(output.reason).toBeTruthy();
+
+            const claude = runCliHook('claude', 'Stop', projectDir);
+            expect(claude.exitCode).toBe(0);
+            expect(JSON.parse(claude.stdout).decision).toBe('block');
+          },
+        ));
+
+      it('returns false from isManualValidationOptOut on null latDir or malformed lat_init.json', () =>
+        withBrokenProject(
+          { commitHooks: true, git: false, malformedInitMeta: true },
+          async (projectDir) => {
+            expect(isManualValidationOptOut(null)).toBe(false);
+            expect(isManualValidationOptOut(join(projectDir, 'lat.md'))).toBe(
+              false,
+            );
+            const input = JSON.stringify({ workspacePaths: [projectDir] });
+            const output = await handleAntigravityStop(input, false);
+            expect(output.decision).toBe('continue');
+          },
+        ));
+
       it('continues with a reason when the experiment is disabled', () =>
-        withBrokenProject(false, async (projectDir) => {
+        withBrokenProject({ commitHooks: false, git: true }, async (projectDir) => {
           const input = JSON.stringify({ workspacePaths: [projectDir] });
           const output = await handleAntigravityStop(input, false);
           expect(output.decision).toBe('continue');

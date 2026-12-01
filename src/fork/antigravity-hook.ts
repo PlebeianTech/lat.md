@@ -15,12 +15,13 @@ import {
   getSection,
   formatSectionOutput,
 } from '@plebeiantech/lat.md-core/cli/section';
+import { readInitValidation } from '@plebeiantech/lat.md-core/init-version';
 import {
   getStopStatus,
   formatStopReason,
   type StopStatus,
 } from '../cli/hook.js';
-import { isExperimentEnabled } from '../cli/experiments.js';
+import { isExperimentEnabled, usesCommitChecks } from '../cli/experiments.js';
 import { computeCommentBlock } from '../cli/comment-guard.js';
 import { taggedDocsForFiles, federateTags } from '../knowledge/index.js';
 import {
@@ -465,6 +466,20 @@ export async function handleAntigravityPostToolUse(
   return output;
 }
 
+export function isManualValidationOptOut(
+  latDir: string | null = findLatticeDir(),
+): boolean {
+  if (!latDir) return false;
+  try {
+    return (
+      isExperimentEnabled('commit-hooks', dirname(latDir)) &&
+      readInitValidation(latDir) === 'manual'
+    );
+  } catch {
+    return false;
+  }
+}
+
 export async function handleAntigravityStop(
   rawInput?: string,
   writeOutput = true,
@@ -491,7 +506,7 @@ export async function handleAntigravityStop(
       return allowStop;
     }
 
-    if (isExperimentEnabled('commit-hooks', dirname(latDir))) {
+    if (usesCommitChecks(dirname(latDir)) || isManualValidationOptOut(latDir)) {
       if (writeOutput) process.stdout.write(JSON.stringify(allowStop) + '\n');
       return allowStop;
     }

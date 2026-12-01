@@ -49,7 +49,10 @@ import {
 import { checklistMenu } from './checklist-menu.js';
 import { writeForkInstructions } from './fork-instructions.js';
 import { offerRequireMode, writeForkScaffold } from './fork-scaffold.js';
-import { setupAntigravity } from '../fork/antigravity-init.js';
+import {
+  setupAntigravity,
+  syncUnselectedAntigravity,
+} from '../fork/antigravity-init.js';
 import { downloadDefaultSearchModel } from '../fork/multi-qa-search-model.js';
 import { readInitAgents, writeInitAgents } from './init-preferences.js';
 
@@ -1742,6 +1745,19 @@ export async function initCmd(
         );
         if (hash) fileHashes[path] = hash;
       }
+
+      if (!useAntigravity) {
+        await syncUnselectedAntigravity({
+          root,
+          latDir,
+          template: readAgentsTemplate(root),
+          hashes: fileHashes,
+          ask,
+          latBin: latBinString(commandStyle),
+          includeStop: usesStopHooks(workflow),
+          appendTemplateSection,
+        });
+      }
     }
 
     if (workflow === 'commit') {
@@ -1835,6 +1851,7 @@ export async function initCmd(
         ask,
         style: commandStyle,
         latBin: latBinString(commandStyle),
+        includeStop: usesStopHooks(workflow),
         appendTemplateSection,
         writeTemplateFile,
         ensureGitignored,

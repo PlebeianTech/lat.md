@@ -1,86 +1,102 @@
 import { readFileSync, existsSync } from 'node:fs';
 import { join } from 'node:path';
 import { styleText } from 'node:util';
+import {
+  contentHash,
+  readFileHash,
+} from '@plebeiantech/lat.md-core/init-version';
+import {
+  projectWritePath,
+  writeProjectFile,
+} from '@plebeiantech/lat.md-core/project-write';
 import { readSkillTemplate } from '../cli/gen.js';
 import {
   readForkConventions,
   SKILL_FRONTMATTER,
 } from '../cli/fork-instructions.js';
 
-export function antigravityHooksTemplate(latBin: string): string {
-  return (
-    JSON.stringify(
+function parseAntigravityHooksJson(
+  raw: string,
+): Record<string, unknown> | null {
+  try {
+    const parsed = JSON.parse(raw);
+    if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) {
+      return parsed as Record<string, unknown>;
+    }
+  } catch {
+    try {
+      const withoutComments = raw.replace(
+        /"(?:\\.|[^"\\])*"|\/\*[\s\S]*?\*\/|\/\/[^\r\n]*/g,
+        (match) => (match.startsWith('"') ? match : ''),
+      );
+      const stripped = withoutComments.replace(
+        /"(?:\\.|[^"\\])*"|,\s*(?=[}\]])/g,
+        (match) => (match.startsWith('"') ? match : ''),
+      );
+      const parsed = JSON.parse(stripped);
+      if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) {
+        return parsed as Record<string, unknown>;
+      }
+    } catch {
+      return null;
+    }
+  }
+  return null;
+}
+
+export function antigravityHooksTemplate(
+  latBin: string,
+  includeStop = true,
+): string {
+  const latHooks: Record<string, unknown> = {
+    PreInvocation: [
       {
-        'lat-md': {
-          PreInvocation: [
-            {
-              type: 'command',
-              command: `${latBin} hook antigravity PreInvocation`,
-            },
-          ],
-          PreToolUse: [
-            {
-              matcher: 'replace_file_content|write_to_file',
-              hooks: [
-                {
-                  type: 'command',
-                  command: `${latBin} hook antigravity PreToolUse`,
-                },
-              ],
-            },
-          ],
-          PostToolUse: [
-            {
-              matcher: 'replace_file_content|write_to_file',
-              hooks: [
-                {
-                  type: 'command',
-                  command: `${latBin} hook antigravity PostToolUse`,
-                },
-              ],
-            },
-          ],
-          Stop: [
-            {
-              type: 'command',
-              command: `${latBin} hook antigravity Stop`,
-            },
-          ],
-        },
+        type: 'command',
+        command: `${latBin} hook antigravity PreInvocation`,
       },
-      null,
-      2,
-    ) + '\n'
-  );
+    ],
+    PreToolUse: [
+      {
+        matcher: 'replace_file_content|write_to_file',
+        hooks: [
+          {
+            type: 'command',
+            command: `${latBin} hook antigravity PreToolUse`,
+          },
+        ],
+      },
+    ],
+    PostToolUse: [
+      {
+        matcher: 'replace_file_content|write_to_file',
+        hooks: [
+          {
+            type: 'command',
+            command: `${latBin} hook antigravity PostToolUse`,
+          },
+        ],
+      },
+    ],
+  };
+  if (includeStop) {
+    latHooks.Stop = [
+      {
+        type: 'command',
+        command: `${latBin} hook antigravity Stop`,
+      },
+    ];
+  }
+  return JSON.stringify({ 'lat-md': latHooks }, null, 2) + '\n';
 }
 
 export function mergeAntigravityHooks(
   existingRaw: string | null,
   latBin: string,
+  includeStop = true,
 ): string {
-  let config: Record<string, unknown> = {};
-  if (existingRaw) {
-    try {
-      const parsed = JSON.parse(existingRaw);
-      if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) {
-        config = parsed as Record<string, unknown>;
-      }
-    } catch {
-      try {
-        const stripped = existingRaw
-          .replace(/\/\*[\s\S]*?\*\//g, '')
-          .replace(/\/\/.*/g, '')
-          .replace(/,\s*([}\]])/g, '$1');
-        const parsed = JSON.parse(stripped);
-        if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) {
-          config = parsed as Record<string, unknown>;
-        }
-      } catch {
-        config = {};
-      }
-    }
-  }
-  const template = JSON.parse(antigravityHooksTemplate(latBin));
+  const config =
+    (existingRaw ? parseAntigravityHooksJson(existingRaw) : null) ?? {};
+  const template = JSON.parse(antigravityHooksTemplate(latBin, includeStop));
   config['lat-md'] = template['lat-md'];
   return JSON.stringify(config, null, 2) + '\n';
 }
@@ -93,6 +109,7 @@ export type SetupAntigravityOptions = {
   ask: (message: string) => Promise<boolean>;
   style: 'global' | 'local' | 'npx';
   latBin: string;
+  includeStop?: boolean;
   appendTemplateSection: (
     root: string,
     latDir: string,
@@ -122,6 +139,64 @@ export type SetupAntigravityOptions = {
   ) => void;
 };
 
+export type SyncUnselectedAntigravityOptions = {
+  root: string;
+  latDir: string;
+  template: string;
+  hashes: Record<string, string>;
+  ask: (message: string) => Promise<boolean>;
+  latBin: string;
+  includeStop: boolean;
+  appendTemplateSection: SetupAntigravityOptions['appendTemplateSection'];
+};
+
+export async function syncUnselectedAntigravity(
+  opts: SyncUnselectedAntigravityOptions,
+): Promise<void> {
+  const {
+    root,
+    latDir,
+    template,
+    hashes,
+    ask,
+    latBin,
+    includeStop,
+    appendTemplateSection,
+  } = opts;
+
+  const hooksRelPath = '.agents/hooks.json';
+  const hooksPath = projectWritePath(root, join(root, hooksRelPath));
+  if (existsSync(hooksPath)) {
+    const existingRaw = readFileSync(hooksPath, 'utf-8');
+    const parsed = parseAntigravityHooksJson(existingRaw);
+    if (parsed && 'lat-md' in parsed) {
+      const merged = mergeAntigravityHooks(existingRaw, latBin, includeStop);
+      if (merged !== existingRaw) {
+        writeProjectFile(root, join(root, hooksRelPath), merged);
+      }
+      hashes[hooksRelPath] = contentHash(merged);
+    }
+  }
+
+  const geminiPath = projectWritePath(root, join(root, 'GEMINI.md'));
+  if (
+    existsSync(geminiPath) &&
+    (readFileHash(latDir, 'GEMINI.md') !== null ||
+      readFileSync(geminiPath, 'utf-8').includes('%% lat:begin %%'))
+  ) {
+    const hash = await appendTemplateSection(
+      root,
+      latDir,
+      'GEMINI.md',
+      template,
+      'GEMINI.md',
+      '  ',
+      ask,
+    );
+    if (hash) hashes['GEMINI.md'] = hash;
+  }
+}
+
 export async function setupAntigravity(
   opts: SetupAntigravityOptions,
 ): Promise<void> {
@@ -133,6 +208,7 @@ export async function setupAntigravity(
     ask,
     style,
     latBin,
+    includeStop = true,
     appendTemplateSection,
     writeTemplateFile,
     ensureGitignored,
@@ -161,21 +237,26 @@ export async function setupAntigravity(
   console.log(
     styleText(
       'dim',
-      '  comment convention on edits, and block finishing on check failures.',
+      includeStop
+        ? '  comment convention on edits, and block finishing on check failures.'
+        : '  comment convention on edits, and sync lat.md/ indexes after edits.',
     ),
   );
 
-  const existingHooksPath = join(root, '.agents/hooks.json');
+  const existingHooksPath = projectWritePath(
+    root,
+    join(root, '.agents/hooks.json'),
+  );
   let hooksContent: string;
   if (existsSync(existingHooksPath)) {
     try {
       const existingRaw = readFileSync(existingHooksPath, 'utf-8');
-      hooksContent = mergeAntigravityHooks(existingRaw, latBin);
+      hooksContent = mergeAntigravityHooks(existingRaw, latBin, includeStop);
     } catch {
-      hooksContent = antigravityHooksTemplate(latBin);
+      hooksContent = antigravityHooksTemplate(latBin, includeStop);
     }
   } else {
-    hooksContent = antigravityHooksTemplate(latBin);
+    hooksContent = antigravityHooksTemplate(latBin, includeStop);
   }
 
   const hooksHash = await writeTemplateFile(

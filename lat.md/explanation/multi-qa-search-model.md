@@ -42,7 +42,7 @@ Lat hashes the cached files again on every load, which takes about 50 ms. A cach
 
 When `lat init` runs on a repo that uses the local backend, [[src/fork/multi-qa-search-model.ts#downloadDefaultSearchModel]] downloads the model at once, so the first search finds it in the cache.
 
-Agent tool runners such as [[templates/opencode-plugin.ts]] and [[templates/pi-extension.ts]] stop `lat` after 30 seconds and discard the error. On a slow line a first-use download inside `lat search` would never finish, and every agent search would return nothing.
+Agent tool runners cap `lat search` well below [[src/fork/multi-qa-search-model.ts#modelDownloadTimeoutMilliseconds]]. [[templates/opencode-plugin.ts#SEARCH_TIMEOUT_MS]] and [[templates/pi-extension.ts#SEARCH_TIMEOUT_MS]] allow 120 seconds before timing out with an error, while the experimental runners in [[templates/experimental/opencode-plugin.ts]] and [[templates/experimental/pi-extension.ts]] stop synchronous calls after 30 seconds and discard errors. On a slow line, a first-use download inside `lat search` times out before the weights arrive, so pre-downloading in `lat init` keeps agent searches from failing.
 
 Re-running `lat init` fetches the model again when the cache is gone. When the existing index records MiniLM, `lat init` skips the download, because that index keeps MiniLM. A failed download prints one warning and `lat init` carries on. The first-use download in `lat search` stays as the backup. `LAT_BUNDLED_EMBEDDING_MODEL=1` skips this download too.
 

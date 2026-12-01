@@ -40,7 +40,10 @@ import {
   type PostToolUseInput,
 } from './comment-reminder.js';
 import { handlePreToolUse } from './comment-guard.js';
-import { handleAntigravityHook } from '../fork/antigravity-hook.js';
+import {
+  handleAntigravityHook,
+  isManualValidationOptOut,
+} from '../fork/antigravity-hook.js';
 import { claudeReadRefAdvice } from '../fork/read-ref-claude-hook.js';
 import { isRepeatedSyncReminder } from '../fork/stop-reminder-memory.js';
 import { stopSyncMessage } from '../fork/stop-sync-message.js';
@@ -641,7 +644,7 @@ export async function hookCmd(agent: string, event?: string): Promise<void> {
     return;
   }
   if (
-    usesCommitChecks() &&
+    (usesCommitChecks() || isManualValidationOptOut()) &&
     (((agent === 'claude' || agent === 'codex') && event === 'Stop') ||
       (agent === 'cursor' && event === 'stop'))
   )
