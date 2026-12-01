@@ -45,6 +45,7 @@ import {
   findViewGitRepository,
   readViewGitSnapshot,
   sameViewGitSnapshot,
+  ViewGitBaseError,
   type ViewGitRepository,
   type ViewGitSnapshot,
 } from './git.js';
@@ -112,6 +113,8 @@ export type ViewStoreOptions = {
   codeExcludePaths?: string[];
   debounceMs?: number;
   git?: boolean;
+  /** Compare against the merge base of this ref and HEAD; startup Git failures throw. */
+  gitBase?: string;
   gitPollMs?: number;
   watch?: boolean;
   externalIgnoreLocal?: boolean;
@@ -1120,6 +1123,9 @@ export class ViewStore {
   }
 }
 
+/** The vault has no Markdown to show; a user-facing condition, not a crash. */
+export class ViewEmptyVaultError extends Error {}
+
 /** Build the initial project snapshot and optionally begin incremental updates. */
 export async function createViewStore(
   latDir: string,
@@ -1134,7 +1140,7 @@ export async function createViewStore(
       externalIgnoreLocal: true,
     };
   }
-  const [realLatDir, markdownPaths, codeState, gitRepository] =
+  const [realLatDir, markdownPaths, codeState, foundGitRepository] =
     await Promise.all([
       realpath(latDir),
       listLatticeFiles(latDir),
@@ -1144,17 +1150,29 @@ export async function createViewStore(
         : findViewGitRepository(projectRoot, latDir),
     ]);
   if (markdownPaths.length === 0) {
-    throw new Error(`No Markdown files found in ${latDir}`);
+    throw new ViewEmptyVaultError(`No Markdown files found in ${latDir}`);
   }
+  if (options.gitBase !== undefined && !foundGitRepository) {
+    throw new ViewGitBaseError(
+      `Cannot compare with Git base ${options.gitBase}: ${latDir} is not inside a Git worktree`,
+    );
+  }
+  const gitRepository =
+    foundGitRepository && options.gitBase !== undefined
+      ? { ...foundGitRepository, baseRef: options.gitBase }
+      : foundGitRepository;
 
   const markdownFiles = new Map<string, ViewParsedMarkdownFile>();
+  let unpublished = 0;
   await Promise.all(
     markdownPaths.map(async (absolutePath) => {
       if (
         options.filterMarkdown &&
         !(await options.publishable!(projectPath(projectRoot, absolutePath)))
-      )
+      ) {
+        unpublished++;
         return;
+      }
       const realFile = await realpath(absolutePath);
       if (!isInside(realLatDir, realFile)) return;
       const parsed = await analyzeMarkdownPath(
@@ -1166,7 +1184,13 @@ export async function createViewStore(
     }),
   );
   if (markdownFiles.size === 0) {
-    throw new Error(`No readable Markdown files found in ${latDir}`);
+    throw new ViewEmptyVaultError(
+      unpublished > 0
+        ? `No shareable Markdown files found in ${latDir}: sharing excludes ` +
+            `hidden, ignored, and (in Git projects) untracked files. ` +
+            `Add the Markdown files to Git (\`git add\`) or use a loopback --host.`
+        : `No readable Markdown files found in ${latDir}`,
+    );
   }
 
   let git = emptyViewGitSnapshot();
@@ -1174,6 +1198,7 @@ export async function createViewStore(
     try {
       git = await readViewGitSnapshot(gitRepository, markdownFiles);
     } catch (error) {
+      if (options.gitBase !== undefined) throw error;
       process.stderr.write(`lat ui git: ${(error as Error).message}\n`);
     }
   }

@@ -5,6 +5,7 @@ import {
   projectWritePath,
   writeProjectFile,
 } from '@plebeiantech/lat.md-core/project-write';
+import { isGitWorktree } from '@plebeiantech/lat.md-core/init-version';
 
 /** Available experiments are opt-in and independently selectable. */
 export const EXPERIMENTS = [
@@ -12,7 +13,7 @@ export const EXPERIMENTS = [
     id: 'commit-hooks',
     label: 'Replace end-of-turn checks with Git commit checks',
     description:
-      'Validate documentation when an agent commits (staged by default, optionally the working tree), remove Lat Stop hooks, and refresh Pi/OpenCode completion integrations. Prompt context stays enabled; manual commits skip validation. Custom Git hooks require manual integration.',
+      'Validate documentation when an agent commits (staged by default, optionally the working tree), remove Lat Stop hooks, and refresh Pi/OpenCode completion integrations. Prompt context stays enabled; manual commits skip validation. Custom Git hooks require manual integration. Projects without Git are warned and may keep end-of-turn checks.',
   },
 ] as const;
 
@@ -67,4 +68,19 @@ export function isExperimentEnabled(
   root: string | null = findProjectRoot(),
 ): boolean {
   return root !== null && readExperiments(root)[id] === true;
+}
+
+/**
+ * Commit checks replace end-of-turn validation only where a commit exists to
+ * hook into: the experiment must be enabled and the project inside a Git
+ * worktree. Opted-in projects without Git keep end-of-turn validation.
+ */
+export function usesCommitChecks(
+  root: string | null = findProjectRoot(),
+): boolean {
+  return (
+    root !== null &&
+    isExperimentEnabled('commit-hooks', root) &&
+    isGitWorktree(root)
+  );
 }

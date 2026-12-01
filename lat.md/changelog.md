@@ -2,6 +2,39 @@
 
 Features, behavior changes, and bug fixes for each Lat release, newest first. Patch releases have their own entries; unreleased changes describe functionality already implemented on this branch.
 
+## 0.13.12
+
+`lat ui` and its static and server builds can show documentation changes on a branch with `--git-diff <ref>`.
+
+- `lat ui`, `lat ui build static`, and `lat ui build server` accept `--git-diff <ref>` to show Git changes since the merge base of `<ref>` and `HEAD`, plus uncommitted edits, instead of uncommitted edits alone. The live UI follows the ref as it moves. [#232](https://github.com/vercel-labs/lat.md/pull/232)
+- Exported sites carry the same inline diffs, sidebar markers, and Git toggle as the local UI, making branch documentation previews possible, for example `lat ui build static --git-diff origin/main`. Builds without the flag still contain no Git state.
+- `lat ui run --no-git` now disables Git integration; previously the flag only took effect before `run`.
+
+## 0.13.11
+
+`lat search` updates its index much faster after edits to a large `lat.md/`.
+
+- Updating the index used to split every Markdown file into passages again whenever any file changed. That took several seconds on big graphs, even though only the edited passages were re-embedded.
+- Lat now remembers a hash of each indexed file and re-splits only the files that changed. On a 270-file graph, the index update after a one-file edit dropped from about 4.3s to 0.4s.
+- Existing indexes pick this up automatically; the first update after upgrading still processes every file once.
+
+## 0.13.10
+
+Pi and OpenCode search tools report failures and slow index builds instead of returning an empty result.
+
+- The generated `lat_search` tool no longer answers "No results found." when the search failed. It previously stopped `lat search` after 30 seconds and discarded every error, so a first search on a large `lat.md/`, which builds the index, was cut off and restarted from scratch on each attempt. A rejected `LAT_LLM_KEY` looked the same.
+- Query tools now run without blocking the agent, can be cancelled, and report the CLI's own message when a command fails or times out. `lat_search` allows two minutes; if the index cannot be built in that time, the error says to run `lat search` in a shell first.
+- Rerun `lat init` after upgrading to regenerate `.pi/extensions/lat.ts` and `.opencode/plugins/lat.ts`.
+
+## 0.13.9
+
+Experimental commit checks now handle projects without Git, and `lat ui` explains unshareable vaults instead of crashing.
+
+- When the commit-hooks experiment is enabled outside a Git repository, `lat init` warns that Lat works best with Git and suggests running `git init` first. You can continue without Git and choose whether `lat check` is enforced through coding agent hooks when an agent finishes a turn; previously such projects silently lost all validation.
+- If such a project later gains a Git repository, `lat check` reminds you to rerun `lat init` and switch to the pre-commit hook. Setups without the experiment are unchanged.
+- `lat ui` with a non-loopback `--host` explains when no vault Markdown is shareable, such as an untracked `lat.md/` in a Git project, and how to fix it, instead of failing with a misleading "No readable Markdown files" stack trace. [#226](https://github.com/vercel-labs/lat.md/pull/226)
+- Update the bundled core dependency to `@lat.md/core` 0.1.5.
+
 ## 0.13.8
 
 External-source reads avoid repeated Git checks on unrelated local checkouts, speeding up validation when several sources use local overrides.

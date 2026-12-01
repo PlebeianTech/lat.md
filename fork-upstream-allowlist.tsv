@@ -102,7 +102,7 @@ tests/external-sources/view.test.ts	Imports @plebeiantech/lat.md-core package in
 tests/highlight.test.ts	Asserts syntax highlighting for Ruby and Rake source files.
 tests/hybrid-search.test.ts	Imports @plebeiantech/lat.md-core package instead of unpublished upstream core.
 tests/init-version.test.ts	Imports @plebeiantech/lat.md-core package instead of unpublished upstream core.
-tests/init.test.ts	Imports @plebeiantech/lat.md-core package instead of unpublished upstream core.
+tests/init.test.ts	Imports @plebeiantech/lat.md-core package instead of unpublished upstream core, and expects Cursor's postToolUse comment-reminder hook to remain when stop hooks are declined.
 tests/lattice.test.ts	Imports @plebeiantech/lat.md-core package instead of unpublished upstream core.
 tests/lazy-parser-imports.test.ts	Imports @plebeiantech/lat.md-core package instead of unpublished upstream core.
 tests/live-security.test.ts	Imports @plebeiantech/lat.md-core package instead of unpublished upstream core.
