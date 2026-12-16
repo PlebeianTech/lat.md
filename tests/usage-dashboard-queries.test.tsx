@@ -152,7 +152,7 @@ describe('usage dashboard queries page', () => {
     );
 
   async function show(id?: string, searchString = '') {
-    window.history.replaceState(null, '', `/_usage/queries${searchString}`);
+    window.history.replaceState(null, '', `/@ui/usage/queries${searchString}`);
     await act(async () => root.render(createElement(QueriesPage, { id })));
     await act(async () => {});
   }
@@ -299,7 +299,9 @@ describe('usage dashboard queries page', () => {
         (li) => li.textContent,
       ),
     ).toEqual(['no query recorded (1)', 'other (1)']);
-    expect(fetched.some((url) => url.includes('/api/usage/raw'))).toBe(false);
+    expect(fetched.some((url) => url.includes('/@ui/api/usage/raw'))).toBe(
+      false,
+    );
   });
 
   // @lat: [[usage-dashboard-queries#Usage Dashboard Queries#A section id named like an object property shows no inherited ranks]]
@@ -379,15 +381,15 @@ describe('usage dashboard queries page', () => {
     const filters = '?agent=claude&session=s-1';
     await show(undefined, filters);
     expect(hrefs()).toContain(
-      `/_usage/queries/${encodeURIComponent('how does the parser work')}${filters}`,
+      `/@ui/usage/queries/${encodeURIComponent('how does the parser work')}${filters}`,
     );
     await show('how does the parser work', filters);
-    expect(hrefs()).toContain(`/_usage/queries${filters}`);
+    expect(hrefs()).toContain(`/@ui/usage/queries${filters}`);
     expect(hrefs()).toContain(
-      `/_usage/knowledge/${encodeURIComponent('cli#CLI#Search')}${filters}`,
+      `/@ui/usage/knowledge/${encodeURIComponent('cli#CLI#Search')}${filters}`,
     );
     expect(hrefs()).toContain(
-      `/_usage/queries/${encodeURIComponent('parser internals')}${filters}`,
+      `/@ui/usage/queries/${encodeURIComponent('parser internals')}${filters}`,
     );
   });
 

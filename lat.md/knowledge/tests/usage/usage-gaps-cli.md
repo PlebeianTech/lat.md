@@ -15,7 +15,7 @@ Each finding prints on one line with its kind, subject, count and sessions affec
 
 ## The json output holds the full findings
 
-`--json` prints the same body as `GET /api/usage/findings`: `schema_version`, `findings` with every field of the finding record, and `errors`.
+`--json` prints the same body as `GET /@ui/api/usage/findings`: `schema_version`, `findings` with every field of the finding record, and `errors`.
 
 ## Each filter narrows the gaps
 

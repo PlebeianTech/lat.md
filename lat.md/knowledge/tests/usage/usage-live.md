@@ -17,7 +17,7 @@ The filters are parsed from the query string by `parseUsageFilters`. The aggrega
 
 `bd` is the one bd watcher of the root and `sources` are the sources that share one discovery. Both are unset for MCP. A handler that reads the raw event index passes it `bd` and `sources`.
 
-`/api/usage` is registered the same way, so a later issue adds a route with one line.
+`/@ui/api/usage` is registered the same way, so a later issue adds a route with one line.
 
 ## Filters come from the query string
 
@@ -25,11 +25,11 @@ The filters are parsed from the query string by `parseUsageFilters`. The aggrega
 
 ## The session rows have their own route
 
-`GET /api/usage` leaves out the session rows, the bulk of the summary; `GET /api/usage/sessions` serves them as `sessions`, narrowed by the same filters.
+`GET /@ui/api/usage` leaves out the session rows, the bulk of the summary; `GET /@ui/api/usage/sessions` serves them as `sessions`, narrowed by the same filters.
 
 ## A new event is pushed once and then read
 
-After an event is appended to the log, the event stream sends exactly one `usage-change`, and the next `GET /api/usage` includes the event.
+After an event is appended to the log, the event stream sends exactly one `usage-change`, and the next `GET /@ui/api/usage` includes the event.
 
 The stream opens with a `ready` event that carries a server-lifetime id, and sends heartbeat comments.
 
@@ -66,7 +66,7 @@ The test writes to an unlisted file and then to a listed transcript, and waits f
 
 ## Requests after a change share one discovery
 
-The aggregator finds its session files through the same discovery as the change check. After one change, ten requests to `/api/usage` sent together call `discover` once on each source, not once per request.
+The aggregator finds its session files through the same discovery as the change check. After one change, ten requests to `/@ui/api/usage` sent together call `discover` once on each source, not once per request.
 
 ## A walk in flight is shared and an invalidation is kept
 
@@ -96,15 +96,19 @@ When the project root is a subdirectory of the git repository, the head is read 
 
 ## The dashboard page is served at any depth
 
-`/_usage` and `/_usage/sessions/x` answer with `usage.html` from the client directory, its asset URLs rooted at `/@ui/assets/`, so the page loads from any depth. A missing page answers 404.
+`/@ui/usage` and `/@ui/usage/sessions/x` answer with `usage.html` from the client directory, its asset URLs rooted at `/@ui/assets/`, so the page loads from any depth. A missing page answers 404.
 
 ## A static export leaves the dashboard page out
 
 `removeUsageDashboard` deletes `usage.html` from a static payload and keeps every other file. It does nothing when the page is not there.
 
+## Shared views skip usage routes
+
+Shared views return 404 for dashboard, API and event-stream reads. Writes receive the shared read-only response, and usage watchers stay idle.
+
 ## Documents named usage stay reachable
 
-The dashboard lives under `/_usage`, so `/usage` and `/usage/guide` reach the document routes of `lat.md/usage.md` and `lat.md/usage/guide.md` and get the app shell, not the dashboard page.
+Authored documents at `/_usage`, `/_usage/guide`, `/usage`, `/usage/guide`, `/api/usage` and `/api/usage/sessions` receive the document shell. The dashboard uses `/@ui/usage`, and the live JSON API uses `/@ui/api/usage` and its child routes.
 
 ## A restart resumes from state.json
 
@@ -112,7 +116,7 @@ After the last stream client leaves and the watchers stop, a new request catches
 
 ## Watchers follow the stream clients
 
-Watchers start on the first `/api/usage` request and stop when the last event-stream client disconnects, not before.
+Watchers start on the first `/@ui/api/usage` request and stop when the last event-stream client disconnects, not before.
 
 ## A disconnect releases its stream
 

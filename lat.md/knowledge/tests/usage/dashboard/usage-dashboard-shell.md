@@ -11,11 +11,11 @@ They render the app in jsdom with a `fetch` that never resolves and a fake `Even
 
 ## Every navigation entry routes to its page
 
-Each of the nine navigation entries, Overview, Findings, Sessions, Issues, Knowledge, Queries, Agents, Utilization and Explore, shows its own page when clicked, and the address bar holds that page's path under `/_usage`.
+Each of the nine navigation entries, Overview, Findings, Sessions, Issues, Knowledge, Queries, Agents, Utilization and Explore, shows its own page when clicked, and the address bar holds that page's path under `/@ui/usage`.
 
 ## Detail paths route with their id
 
-A path such as `/_usage/sessions/abc` shows the Sessions page with the id `abc`. A knowledge id holding `#` and `/` round-trips through the URL encoded. A path under no page shows a not-found message.
+A path such as `/@ui/usage/sessions/abc` shows the Sessions page with the id `abc`. A knowledge id holding `#` and `/` round-trips through the URL encoded. A path under no page shows a not-found message.
 
 ## Changing a filter updates the URL and the filter state
 
@@ -43,7 +43,7 @@ Following a navigation entry keeps the filter parameters in the query string. It
 
 ## Changing a filter keeps page parameters
 
-`setFilters` changes only the five filter names in the query string. A page parameter, such as Explore's `event=` selection, stays: at `/_usage/explore?agent=claude&event=e1&event=e2`, setting the agent to `codex` keeps both `event` parameters.
+`setFilters` changes only the five filter names in the query string. A page parameter, such as Explore's `event=` selection, stays: at `/@ui/usage/explore?agent=claude&event=e1&event=e2`, setting the agent to `codex` keeps both `event` parameters.
 
 ## Filters serialize to search parameters
 

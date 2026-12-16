@@ -102,7 +102,7 @@ describe('usage dashboard knowledge page', () => {
     [...container.querySelectorAll('a')].map((a) => a.getAttribute('href'));
 
   async function show(id?: string, searchString = '') {
-    window.history.replaceState(null, '', `/_usage/knowledge${searchString}`);
+    window.history.replaceState(null, '', `/@ui/usage/knowledge${searchString}`);
     await act(async () => root.render(null));
     await act(async () => root.render(createElement(KnowledgePage, { id })));
     await act(async () => {});
@@ -222,20 +222,20 @@ describe('usage dashboard knowledge page', () => {
     await show(undefined, search);
     const list = hrefs();
     const suffix = list
-      .find((href) => href!.startsWith('/_usage/knowledge/'))!
+      .find((href) => href!.startsWith('/@ui/usage/knowledge/'))!
       .split('?')[1];
     expect(suffix).toContain('agent=claude');
     expect(suffix).toContain('from=2026-01-01');
     expect(list).toContain(
-      `/_usage/knowledge/${encodeURIComponent('fork#Fork#Unread')}?${suffix}`,
+      `/@ui/usage/knowledge/${encodeURIComponent('fork#Fork#Unread')}?${suffix}`,
     );
     await show(detailId, search);
     const detail = hrefs();
-    expect(detail).toContain(`/_usage/knowledge?${suffix}`);
-    expect(detail).toContain(`/_usage/queries/how%20to%20search?${suffix}`);
-    expect(detail).toContain(`/_usage/issues/lat-1?${suffix}`);
+    expect(detail).toContain(`/@ui/usage/knowledge?${suffix}`);
+    expect(detail).toContain(`/@ui/usage/queries/how%20to%20search?${suffix}`);
+    expect(detail).toContain(`/@ui/usage/issues/lat-1?${suffix}`);
     expect(detail).toContain(
-      `/_usage/knowledge/${encodeURIComponent('cli#CLI#Old search')}?${suffix}`,
+      `/@ui/usage/knowledge/${encodeURIComponent('cli#CLI#Old search')}?${suffix}`,
     );
   });
 

@@ -1,5 +1,5 @@
 /**
- * GET /api/usage/raw: raw usage and session events that match the shared
+ * GET /@ui/api/usage/raw: raw usage and session events that match the shared
  * filters, newest first, 200 per page. Registered in live.ts.
  *
  * Parameters: `ids` (up to 50 comma-separated event ids), `cursor`, `limit`

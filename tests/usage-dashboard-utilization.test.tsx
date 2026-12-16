@@ -234,7 +234,7 @@ describe('usage dashboard utilization page', () => {
     [...container.querySelectorAll('a')].map((a) => a.getAttribute('href'));
 
   async function show(search = '') {
-    window.history.replaceState(null, '', `/_usage/utilization${search}`);
+    window.history.replaceState(null, '', `/@ui/usage/utilization${search}`);
     await act(async () => root.render(createElement(UtilizationPage, {})));
   }
 
@@ -247,7 +247,7 @@ describe('usage dashboard utilization page', () => {
     findingsResult = { findings, errors: [] };
     useUsageData.mockReset();
     useUsageData.mockImplementation((path: string) =>
-      path === '/api/usage/findings'
+      path === '/@ui/api/usage/findings'
         ? { data: findingsResult, error: undefined, loading: false }
         : {
             data: { extensions } as unknown as UsageSummary,
@@ -291,13 +291,13 @@ describe('usage dashboard utilization page', () => {
   it('links uncovered files and search misses to their findings', async () => {
     await show('?agent=claude');
     expect(hrefs()).toContain(
-      `/_usage/findings/${encodeURIComponent('uncovered-hot-file:src/a b.ts')}?agent=claude`,
+      `/@ui/usage/findings/${encodeURIComponent('uncovered-hot-file:src/a b.ts')}?agent=claude`,
     );
     expect(hrefs()).toContain(
-      `/_usage/findings/${encodeURIComponent('search-miss:how to x')}?agent=claude`,
+      `/@ui/usage/findings/${encodeURIComponent('search-miss:how to x')}?agent=claude`,
     );
     expect(hrefs()).toContain(
-      `/_usage/knowledge/${encodeURIComponent('cli#CLI#Search & find')}?agent=claude`,
+      `/@ui/usage/knowledge/${encodeURIComponent('cli#CLI#Search & find')}?agent=claude`,
     );
     expect(text()).not.toContain('empty-search');
   });
@@ -349,7 +349,7 @@ describe('usage dashboard utilization page', () => {
     expect(unmeasured.textContent).toContain('unknown');
     expect(unmeasured.textContent).toContain('no snapshot');
     expect(hrefs()).toContain(
-      `/_usage/sessions/${encodeURIComponent('sess one')}?from=2026-01-01`,
+      `/@ui/usage/sessions/${encodeURIComponent('sess one')}?from=2026-01-01`,
     );
   });
 
@@ -372,7 +372,7 @@ describe('usage dashboard utilization page', () => {
     expect(rows[0].textContent).toContain('searched-not-found');
     expect(rows[1].textContent).toContain('cli#CLI#Few');
     expect(hrefs()).toContain(
-      `/_usage/knowledge/${encodeURIComponent('cli#CLI#Many')}?to=2026-02-01`,
+      `/@ui/usage/knowledge/${encodeURIComponent('cli#CLI#Many')}?to=2026-02-01`,
     );
   });
 

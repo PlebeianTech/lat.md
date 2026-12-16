@@ -156,7 +156,7 @@ function SignalTiles({
     <>
       <Tile
         name="Adoption"
-        to={`/_usage/sessions${search}`}
+        to={`/@ui/usage/sessions${search}`}
         value={
           signals.lat_commands_per_session === null
             ? 'unknown (no sessions in this range)'
@@ -172,7 +172,7 @@ function SignalTiles({
       />
       <Tile
         name="Search success"
-        to={`/_usage/queries${search}`}
+        to={`/@ui/usage/queries${search}`}
         value={
           signals.follow_through_rate === null
             ? 'unknown (no searches in this range)'
@@ -189,7 +189,7 @@ function SignalTiles({
       />
       <Tile
         name="Bypass rate"
-        to={`/_usage/findings${search}`}
+        to={`/@ui/usage/findings${search}`}
         value={
           signals.bypass_rate === null
             ? 'unknown (no section or file reads)'
@@ -205,7 +205,7 @@ function SignalTiles({
       />
       <Tile
         name="Knowledge reach"
-        to={`/_usage/knowledge${search}`}
+        to={`/@ui/usage/knowledge${search}`}
         value={
           reach === null
             ? `unknown (${reachReason || noReason})`
@@ -315,7 +315,7 @@ function CommandsPerDay({ summary }: { summary: UsageOverview }) {
 
 function TopFindings({ search }: { search: string }) {
   const { data, error, loading } = useUsageData<FindingsResult>(
-    '/api/usage/findings',
+    '/@ui/api/usage/findings',
   );
   const top: Finding[] = data
     ? [...data.findings]
@@ -357,7 +357,7 @@ function TopFindings({ search }: { search: string }) {
           {top.map((finding) => (
             <li key={finding.id} style={{ overflowWrap: 'anywhere' }}>
               <Link
-                to={`/_usage/findings/${encodeURIComponent(finding.id)}${search}`}
+                to={`/@ui/usage/findings/${encodeURIComponent(finding.id)}${search}`}
               >
                 {finding.subject}
               </Link>{' '}
@@ -374,7 +374,7 @@ function TopFindings({ search }: { search: string }) {
         </ol>
       )}
       <p>
-        <Link to={`/_usage/findings${search}`}>All findings</Link>
+        <Link to={`/@ui/usage/findings${search}`}>All findings</Link>
       </p>
     </section>
   );
@@ -391,7 +391,8 @@ function hasNoEvents(totals: Totals): boolean {
 
 export function OverviewPage(_props: UsagePageProps): ReactElement {
   const search = useFilterSearch();
-  const { data, error, loading } = useUsageData<UsageOverview>('/api/usage');
+  const { data, error, loading } =
+    useUsageData<UsageOverview>('/@ui/api/usage');
   return (
     <section>
       <h1>Overview</h1>

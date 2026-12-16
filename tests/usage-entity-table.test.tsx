@@ -48,7 +48,7 @@ describe('usage dashboard entity table', () => {
           columns: COLUMNS,
           rows,
           rowKey: (r) => r.id,
-          href: (r) => `/_usage/things/${r.id}`,
+          href: (r) => `/@ui/usage/things/${r.id}`,
           childRows: (r) => r.children ?? [],
           trend: undefined,
           ...props,
@@ -199,7 +199,7 @@ describe('usage dashboard entity table', () => {
     const links = bodyRows().map((r) =>
       r.querySelector('a')!.getAttribute('href'),
     );
-    expect(links).toEqual(['/_usage/things/a', '/_usage/things/b']);
+    expect(links).toEqual(['/@ui/usage/things/a', '/@ui/usage/things/b']);
   });
 
   // @lat: [[usage-dashboard-entity-table#Usage Dashboard Entity Table#Sparkline column draws a trend per row]]

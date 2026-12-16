@@ -5,13 +5,13 @@ lat:
 
 # Usage Live Raw Events
 
-Tests in `tests/usage-live-raw-events.test.ts` for `GET /api/usage/raw` (`src/fork/usage/live-raw-events.ts`) and the in-memory index behind it (`src/fork/usage/event-index.ts`).
+Tests in `tests/usage-live-raw-events.test.ts` for `GET /@ui/api/usage/raw` (`src/fork/usage/live-raw-events.ts`) and the in-memory index behind it (`src/fork/usage/event-index.ts`).
 
 They start a real `lat ui` server on a temporary project root, write fixture usage logs, and replace the session sources and the bd watcher with fakes. None reads a real agent store or the live bd database, and none asserts on elapsed time.
 
 ## Records match the shared filters
 
-`from`, `to`, `agent`, `session` and `issue` narrow the records as they narrow `/api/usage`. An issue filter includes its descendants.
+`from`, `to`, `agent`, `session` and `issue` narrow the records as they narrow `/@ui/api/usage`. An issue filter includes its descendants.
 
 Usage events and session events both come back, each with its attributed bd issue ids and attribution method.
 
@@ -65,7 +65,7 @@ The test requests the summary, a page and a facet of one root, and expects the w
 
 ## Findings share the watcher of the root
 
-`GET /api/usage/findings` reads the raw event index through the watcher of the root, so a findings request that arrives first makes no second watcher.
+`GET /@ui/api/usage/findings` reads the raw event index through the watcher of the root, so a findings request that arrives first makes no second watcher.
 
 The test requests findings, then a page, and expects the watcher factory to run once for the root.
 
@@ -79,7 +79,7 @@ The test stops the live server of a root, requests a page again and expects the 
 
 The raw events and findings routes find session files through the same discovery as the change check and the aggregator.
 
-After one change, ten requests to `/api/usage/raw` and one to `/api/usage/findings`, sent together, call `discover` once on each source, not once per request. So does a findings request that is the first to read the index.
+After one change, ten requests to `/@ui/api/usage/raw` and one to `/@ui/api/usage/findings`, sent together, call `discover` once on each source, not once per request. So does a findings request that is the first to read the index.
 
 ## A restarted server hands the index its new sources
 

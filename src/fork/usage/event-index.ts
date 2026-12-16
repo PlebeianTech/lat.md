@@ -52,7 +52,7 @@ export type RawRecord = RawRecordBase &
     | { type: 'session'; event: SlimSessionEvent }
   );
 
-/** Response of GET /api/usage/raw. */
+/** Response of GET /@ui/api/usage/raw. */
 export interface RawEventsPage {
   /** Newest first. */
   records: RawRecord[];
@@ -62,7 +62,7 @@ export interface RawEventsPage {
   total: number;
 }
 
-/** Response of GET /api/usage/raw?facet=<field>. */
+/** Response of GET /@ui/api/usage/raw?facet=<field>. */
 export interface RawFacet {
   field: FacetField;
   /** The most frequent values of the filtered records, at most 20. */

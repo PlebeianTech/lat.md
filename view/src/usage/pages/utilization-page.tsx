@@ -94,11 +94,11 @@ const Unknown = ({ reason }: { reason: string }) => (
 );
 
 const findingPath = (finding: Finding, search: string) =>
-  `/_usage/findings/${encodeURIComponent(finding.id)}${search}`;
+  `/@ui/usage/findings/${encodeURIComponent(finding.id)}${search}`;
 const sectionPath = (sectionId: string, search: string) =>
-  `/_usage/knowledge/${encodeURIComponent(sectionId)}${search}`;
+  `/@ui/usage/knowledge/${encodeURIComponent(sectionId)}${search}`;
 const sessionPath = (sessionId: string, search: string) =>
-  `/_usage/sessions/${encodeURIComponent(sessionId)}${search}`;
+  `/@ui/usage/sessions/${encodeURIComponent(sessionId)}${search}`;
 
 function Reach({ data }: { data: MissedKnowledge }) {
   const types = data.by_issue_type;
@@ -485,8 +485,8 @@ function Section<T>({
 
 export function UtilizationPage(_props: UsagePageProps) {
   const search = useFilterSearch();
-  const summary = useUsageData<UsageOverview>('/api/usage');
-  const findings = useUsageData<FindingsResult>('/api/usage/findings');
+  const summary = useUsageData<UsageOverview>('/@ui/api/usage');
+  const findings = useUsageData<FindingsResult>('/@ui/api/usage/findings');
   const { data, error, loading } = summary;
   const missed = extensionOf<MissedKnowledge>(
     data?.extensions?.missed_knowledge,

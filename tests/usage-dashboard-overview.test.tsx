@@ -187,7 +187,7 @@ function serve(
   extra: { error?: Error; loading?: boolean } = {},
 ) {
   useUsageData.mockImplementation((path: string) =>
-    path === '/api/usage/findings'
+    path === '/@ui/api/usage/findings'
       ? {
           data: { schema_version: 1, findings: [], errors: [], ...findings },
           error: undefined,
@@ -204,7 +204,7 @@ describe('usage dashboard overview page', () => {
   const tile = (name: string) =>
     container.querySelector(`article[aria-label="${name}"]`)!;
   async function show(search = '') {
-    window.history.replaceState(null, '', `/_usage${search}`);
+    window.history.replaceState(null, '', `/@ui/usage${search}`);
     await act(async () => root.render(createElement(OverviewPage, {})));
   }
 
@@ -434,7 +434,7 @@ describe('usage dashboard overview page', () => {
       a.getAttribute('href'),
     );
     expect(hrefs).toContain(
-      `/_usage/findings/${encodeURIComponent('empty-search:query 7')}`,
+      `/@ui/usage/findings/${encodeURIComponent('empty-search:query 7')}`,
     );
     const alert = container.querySelector('[role="alert"]')!;
     expect(alert.textContent).toContain('bypassed-file');
@@ -531,9 +531,9 @@ describe('usage dashboard overview page', () => {
     for (const href of hrefs)
       expect(href).toContain('?from=2026-01-01&issue=lat-9');
     expect(hrefs).toContain(
-      `/_usage/findings/${encodeURIComponent('empty-search:query 3')}?from=2026-01-01&issue=lat-9`,
+      `/@ui/usage/findings/${encodeURIComponent('empty-search:query 3')}?from=2026-01-01&issue=lat-9`,
     );
-    expect(hrefs).toContain('/_usage/findings?from=2026-01-01&issue=lat-9');
+    expect(hrefs).toContain('/@ui/usage/findings?from=2026-01-01&issue=lat-9');
   });
 
   // @lat: [[usage-dashboard-overview#Usage Dashboard Overview#Loading and error states]]

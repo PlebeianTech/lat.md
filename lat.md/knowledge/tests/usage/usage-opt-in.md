@@ -47,7 +47,7 @@ The `lat_usage` MCP tool is not registered on a project without `.lat/usage/`, a
 
 ## The live endpoints serve empty data when off
 
-`/api/usage`, `/api/usage/raw` and `/api/usage/findings` answer with no token messages, no records and no findings. They read no session store and leave no `.lat/` directory.
+`/@ui/api/usage`, `/@ui/api/usage/raw` and `/@ui/api/usage/findings` answer with no token messages, no records and no findings. They read no session store and leave no `.lat/` directory.
 
 ## Disable stays effective
 

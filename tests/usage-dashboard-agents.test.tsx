@@ -144,7 +144,7 @@ describe('usage dashboard agents page', () => {
     );
 
   async function show(id?: string, searchString = '') {
-    window.history.replaceState(null, '', `/_usage/agents${searchString}`);
+    window.history.replaceState(null, '', `/@ui/usage/agents${searchString}`);
     await act(async () => root.render(createElement(AgentsPage, { id })));
     await act(async () => {});
   }
@@ -227,10 +227,10 @@ describe('usage dashboard agents page', () => {
     const codexRow = rows().find((tr) => cells(tr)[0].startsWith('codex'))!;
     const link = codexRow.querySelector('a')!;
     expect(link.getAttribute('href')).toBe(
-      '/_usage?from=2026-01-01&agent=codex',
+      '/@ui/usage?from=2026-01-01&agent=codex',
     );
     await click(link);
-    expect(window.location.pathname).toBe('/_usage');
+    expect(window.location.pathname).toBe('/@ui/usage');
     expect(new URLSearchParams(window.location.search).get('agent')).toBe(
       'codex',
     );
@@ -305,10 +305,10 @@ describe('usage dashboard agents page', () => {
   it('keeps the filter query string on every link and an agent detail path lists agents', async () => {
     const filters = '?agent=claude&session=s-1';
     await show(undefined, filters);
-    expect(hrefs()).toContain('/_usage?agent=codex&session=s-1');
+    expect(hrefs()).toContain('/@ui/usage?agent=codex&session=s-1');
     await show('codex', filters);
     expect(container.querySelector('h1')!.textContent).toBe('Agents');
-    expect(hrefs()).toContain('/_usage?agent=codex&session=s-1');
+    expect(hrefs()).toContain('/@ui/usage?agent=codex&session=s-1');
   });
 
   // @lat: [[usage-dashboard-agents#Usage Dashboard Agents#Loading, error and empty states]]

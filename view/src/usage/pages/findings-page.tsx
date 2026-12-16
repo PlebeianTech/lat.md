@@ -113,7 +113,7 @@ function EvidenceList({
   finding: Finding;
   search: string;
 }) {
-  const raw = useUsageData<RawEventsPage>('/api/usage/raw', {
+  const raw = useUsageData<RawEventsPage>('/@ui/api/usage/raw', {
     ids: finding.evidence.join(','),
   });
   const byId = new Map((raw.data?.records ?? []).map((r) => [r.id, r]));
@@ -129,7 +129,7 @@ function EvidenceList({
           explore.set('event', eventId);
           return (
             <li key={eventId}>
-              <Link to={`/_usage/explore?${explore.toString()}`}>
+              <Link to={`/@ui/usage/explore?${explore.toString()}`}>
                 <code>{shorten(eventId, 24)}</code>
               </Link>
               {record ? (
@@ -141,7 +141,7 @@ function EvidenceList({
                       {' '}
                       session{' '}
                       <Link
-                        to={`/_usage/sessions/${encodeURIComponent(record.session_id)}${search}`}
+                        to={`/@ui/usage/sessions/${encodeURIComponent(record.session_id)}${search}`}
                       >
                         {shorten(record.session_id, 16)}
                       </Link>
@@ -152,7 +152,7 @@ function EvidenceList({
                       {' '}
                       issue{' '}
                       <Link
-                        to={`/_usage/issues/${encodeURIComponent(issue)}${search}`}
+                        to={`/@ui/usage/issues/${encodeURIComponent(issue)}${search}`}
                       >
                         {issue}
                       </Link>
@@ -189,7 +189,7 @@ function FindingDetail({
   return (
     <section>
       <p>
-        <Link to={`/_usage/findings${search}`}>All findings</Link>
+        <Link to={`/@ui/usage/findings${search}`}>All findings</Link>
       </p>
       <h1>{finding.subject}</h1>
       {finding.kind === 'stale-hot-section' ? (
@@ -223,7 +223,7 @@ function FindingDetail({
         <p>
           Expected section:{' '}
           <Link
-            to={`/_usage/knowledge/${encodeURIComponent(finding.expected_section_id)}${search}`}
+            to={`/@ui/usage/knowledge/${encodeURIComponent(finding.expected_section_id)}${search}`}
           >
             {finding.expected_section_id}
           </Link>
@@ -303,7 +303,7 @@ function FindingsList({
         ]}
         rows={shown}
         rowKey={(f) => f.id}
-        href={(f) => `/_usage/findings/${encodeURIComponent(f.id)}${search}`}
+        href={(f) => `/@ui/usage/findings/${encodeURIComponent(f.id)}${search}`}
         trend={{
           header: 'Daily',
           points: (f) =>
@@ -326,7 +326,7 @@ function FindingsList({
 export function FindingsPage({ id }: UsagePageProps) {
   const search = useFilterSearch();
   const { data, error, loading } = useUsageData<FindingsResult>(
-    '/api/usage/findings',
+    '/@ui/api/usage/findings',
   );
   const finding =
     id === undefined ? undefined : data?.findings.find((f) => f.id === id);
@@ -340,7 +340,7 @@ export function FindingsPage({ id }: UsagePageProps) {
           <h1>Finding</h1>
           <p>
             This finding no longer applies under the current filters.{' '}
-            <Link to={`/_usage/findings${search}`}>All findings</Link>
+            <Link to={`/@ui/usage/findings${search}`}>All findings</Link>
           </p>
         </>
       )}

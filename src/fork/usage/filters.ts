@@ -1,7 +1,7 @@
 const DATE_ONLY = /^\d{4}-\d{2}-\d{2}$/;
 const DAY_MS = 24 * 60 * 60 * 1000;
 
-/** Query parameters of GET /api/usage and the flags of `lat usage`. */
+/** Query parameters of GET /@ui/api/usage and the flags of `lat usage`. */
 export interface UsageFilters {
   /** ISO date or date-time; the range starts here. */
   from?: string;

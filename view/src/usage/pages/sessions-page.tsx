@@ -89,7 +89,7 @@ function Link({ to, children }: { to: string; children: ReactNode }) {
 }
 
 const sessionPath = (id: string, search: string) =>
-  `/_usage/sessions/${encodeURIComponent(id)}${search}`;
+  `/@ui/usage/sessions/${encodeURIComponent(id)}${search}`;
 
 function sessionName(session: SessionRow): string {
   return session.name ?? session.key;
@@ -377,7 +377,7 @@ function SessionDetail({
   return (
     <section>
       <p>
-        <Link to={`/_usage/sessions${search}`}>Sessions</Link>
+        <Link to={`/@ui/usage/sessions${search}`}>Sessions</Link>
       </p>
       <h1 style={WRAP}>{session ? sessionName(session) : id}</h1>
       {session ? (
@@ -417,7 +417,7 @@ function SessionDetail({
               {session.issues.map((issue) => (
                 <span key={issue}>
                   <Link
-                    to={`/_usage/issues/${encodeURIComponent(issue)}${search}`}
+                    to={`/@ui/usage/issues/${encodeURIComponent(issue)}${search}`}
                   >
                     {issue}
                   </Link>{' '}
@@ -440,7 +440,7 @@ function SessionDetail({
 export function SessionsPage({ id }: UsagePageProps) {
   const search = useFilterSearch();
   const { data, error, loading } = useUsageData<UsageSessions>(
-    '/api/usage/sessions',
+    '/@ui/api/usage/sessions',
   );
   return (
     <section>

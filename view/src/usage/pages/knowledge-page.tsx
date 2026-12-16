@@ -41,7 +41,7 @@ function Link({ to, children }: { to: string; children: ReactNode }) {
 }
 
 const sectionPath = (sectionId: string, search: string) =>
-  `/_usage/knowledge/${encodeURIComponent(sectionId)}${search}`;
+  `/@ui/usage/knowledge/${encodeURIComponent(sectionId)}${search}`;
 
 type Extension<T> = { value: T } | { unknown: string };
 
@@ -243,7 +243,7 @@ function SectionDetail({
   return (
     <section>
       <p>
-        <Link to={`/_usage/knowledge${search}`}>Knowledge</Link>
+        <Link to={`/@ui/usage/knowledge${search}`}>Knowledge</Link>
       </p>
       <h1 style={WRAP}>{id}</h1>
       <h2>Reads over time</h2>
@@ -275,7 +275,7 @@ function SectionDetail({
               {row.queries.map((q) => (
                 <li key={q.query} style={WRAP}>
                   <Link
-                    to={`/_usage/queries/${encodeURIComponent(q.query)}${search}`}
+                    to={`/@ui/usage/queries/${encodeURIComponent(q.query)}${search}`}
                   >
                     {q.query}
                   </Link>{' '}
@@ -292,7 +292,7 @@ function SectionDetail({
               {row.issues.map((issue) => (
                 <li key={issue} style={WRAP}>
                   <Link
-                    to={`/_usage/issues/${encodeURIComponent(issue)}${search}`}
+                    to={`/@ui/usage/issues/${encodeURIComponent(issue)}${search}`}
                   >
                     {issue}
                   </Link>
@@ -308,7 +308,8 @@ function SectionDetail({
 
 export function KnowledgePage({ id }: UsagePageProps) {
   const search = useFilterSearch();
-  const { data, error, loading } = useUsageData<UsageOverview>('/api/usage');
+  const { data, error, loading } =
+    useUsageData<UsageOverview>('/@ui/api/usage');
   return (
     <section>
       {error && <p role="alert">{error.message}</p>}

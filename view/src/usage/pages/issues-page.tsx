@@ -36,9 +36,9 @@ function Link({ to, children }: { to: string; children: ReactNode }) {
 }
 
 const issuePath = (id: string, search: string) =>
-  `/_usage/issues/${encodeURIComponent(id)}${search}`;
+  `/@ui/usage/issues/${encodeURIComponent(id)}${search}`;
 const sessionPath = (id: string, search: string) =>
-  `/_usage/sessions/${encodeURIComponent(id)}${search}`;
+  `/@ui/usage/sessions/${encodeURIComponent(id)}${search}`;
 
 const percent = (value: number) => `${Math.round(value * 100)}%`;
 const count = (value: number) => value.toLocaleString('en-US');
@@ -261,7 +261,7 @@ function IssueDetail({
     childrenOf(key).forEach((child) => collect(child.key));
   };
   collect(id);
-  const sessionRows = useUsageData<UsageSessions>('/api/usage/sessions');
+  const sessionRows = useUsageData<UsageSessions>('/@ui/api/usage/sessions');
   const sessions: SessionRow[] =
     sessionRows.data?.sessions.filter((session) =>
       session.issues.some((key) => inside.has(key)),
@@ -269,7 +269,7 @@ function IssueDetail({
   return (
     <section>
       <p>
-        <Link to={`/_usage/issues${search}`}>Issues</Link>
+        <Link to={`/@ui/usage/issues${search}`}>Issues</Link>
       </p>
       <h1 style={WRAP}>{issue ? issueName(issue) : id}</h1>
       {data && !issue && (
@@ -334,7 +334,8 @@ function IssueDetail({
 
 export function IssuesPage({ id }: UsagePageProps) {
   const search = useFilterSearch();
-  const { data, error, loading } = useUsageData<UsageOverview>('/api/usage');
+  const { data, error, loading } =
+    useUsageData<UsageOverview>('/@ui/api/usage');
   return (
     <section>
       {error && <p role="alert">{error.message}</p>}

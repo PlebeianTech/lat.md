@@ -18,11 +18,11 @@ The dashboard fills as agents work. A project with no events shows `lat usage en
 
 ## Open the dashboard
 
-Run `lat ui`, then open `/_usage` on the server it prints, for example `http://localhost:4242/_usage`. The server watches the event files and refreshes open pages when new events arrive.
+Run `lat ui`, then open `/@ui/usage` on the server it prints, for example `http://127.0.0.1:4242/@ui/usage`. The server watches the event files and refreshes open pages when new events arrive.
 
-The leading underscore keeps the dashboard apart from documents: a document at `lat.md/usage.md` or under `lat.md/usage/` keeps its own page at `/usage/...`.
+The dashboard and its API use the reserved `/@ui/` prefix. Authored documents keep their URLs, including `/usage`, `/_usage` and their descendants.
 
-The dashboard needs the `lat ui` server. A static site from `lat ui build` has no usage data to read, so the build leaves `usage.html` out.
+The dashboard is available with the default `lat ui` or a [[src/view/sharing.ts#isLoopbackHost|numeric loopback host]] such as `--host 127.0.0.1` or `--host ::1`. Even on a local bind, `--host localhost` selects shared mode and disables the dashboard. A static site from `lat ui build` has no usage data to read, so the build leaves `usage.html` out.
 
 The left navigation lists nine pages. A filter bar above them sets a date range and narrows the data to one agent, session or bd issue. The filters live in the address, so a copied link keeps them, and every link between pages carries them.
 

@@ -286,7 +286,8 @@ export async function createViewApp(
         return;
       }
 
-      if (await handleUsage(req, res, ctx.projectRoot, clientDir)) return;
+      if (!shared && (await handleUsage(req, res, ctx.projectRoot, clientDir)))
+        return;
 
       if (url.pathname === '/') {
         const entry = store.getIndex().entry;

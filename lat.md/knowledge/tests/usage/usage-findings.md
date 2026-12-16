@@ -5,7 +5,7 @@ lat:
 
 # Usage Findings
 
-Tests in `tests/usage-findings.test.ts` for the findings engine (`src/fork/usage/findings.ts`) and `GET /api/usage/findings`.
+Tests in `tests/usage-findings.test.ts` for the findings engine (`src/fork/usage/findings.ts`) and `GET /@ui/api/usage/findings`.
 
 The engine tests feed fixture summaries and raw records straight to `computeFindings`. The route tests start a real `lat ui` server on a temporary project root with fake session sources. None asserts on elapsed time.
 
@@ -41,7 +41,7 @@ An empty-search finding names the section whose title shares the most words with
 
 A detector added to the exported `findingDetectors` list contributes its findings to the same ranked list.
 
-The list is the registration point of `src/fork/usage/findings.ts`: a multi-line array under `// prettier-ignore`, one detector per line. A later issue adds its detector with one import and one line in that array, and nothing else in the file changes. A detector is `{ name, detect(input) }` where `input` holds the `/api/usage` summary and the raw records that match the same filters, newest first.
+The list is the registration point of `src/fork/usage/findings.ts`: a multi-line array under `// prettier-ignore`, one detector per line. A later issue adds its detector with one import and one line in that array, and nothing else in the file changes. A detector is `{ name, detect(input) }` where `input` holds the `/@ui/api/usage` summary and the raw records that match the same filters, newest first.
 
 ## A failing detector does not break the others
 
@@ -49,7 +49,7 @@ A detector that throws is reported under `errors` with its name. The findings of
 
 ## Filters narrow the findings
 
-`GET /api/usage/findings` takes the same `from`, `to`, `agent`, `session` and `issue` filters as `GET /api/usage` and returns only the findings of the matching events.
+`GET /@ui/api/usage/findings` takes the same `from`, `to`, `agent`, `session` and `issue` filters as `GET /@ui/api/usage` and returns only the findings of the matching events.
 
 ## Detectors can prepare asynchronously
 

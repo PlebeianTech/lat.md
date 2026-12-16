@@ -9,54 +9,69 @@ import { QueriesPage } from './pages/queries-page';
 import { SessionsPage } from './pages/sessions-page';
 import { UtilizationPage } from './pages/utilization-page';
 
-/** A page gets the id from a detail path such as /_usage/sessions/<id>. */
+/** A page gets the id from a detail path such as /@ui/usage/sessions/<id>. */
 export type UsagePageProps = { id?: string };
 
 export type UsageRoute = {
   name: string;
   path: string;
   page: ComponentType<UsagePageProps>;
-  /** Whether /_usage/<segment>/<id> opens a detail page. */
+  /** Whether /@ui/usage/<segment>/<id> opens a detail page. */
   hasDetail: boolean;
 };
 
 export const USAGE_ROUTES: UsageRoute[] = [
-  { name: 'Overview', path: '/_usage', page: OverviewPage, hasDetail: false },
+  {
+    name: 'Overview',
+    path: '/@ui/usage',
+    page: OverviewPage,
+    hasDetail: false,
+  },
   {
     name: 'Findings',
-    path: '/_usage/findings',
+    path: '/@ui/usage/findings',
     page: FindingsPage,
     hasDetail: true,
   },
   {
     name: 'Sessions',
-    path: '/_usage/sessions',
+    path: '/@ui/usage/sessions',
     page: SessionsPage,
     hasDetail: true,
   },
-  { name: 'Issues', path: '/_usage/issues', page: IssuesPage, hasDetail: true },
+  {
+    name: 'Issues',
+    path: '/@ui/usage/issues',
+    page: IssuesPage,
+    hasDetail: true,
+  },
   {
     name: 'Knowledge',
-    path: '/_usage/knowledge',
+    path: '/@ui/usage/knowledge',
     page: KnowledgePage,
     hasDetail: true,
   },
   {
     name: 'Queries',
-    path: '/_usage/queries',
+    path: '/@ui/usage/queries',
     page: QueriesPage,
     hasDetail: true,
   },
-  { name: 'Agents', path: '/_usage/agents', page: AgentsPage, hasDetail: true },
+  {
+    name: 'Agents',
+    path: '/@ui/usage/agents',
+    page: AgentsPage,
+    hasDetail: true,
+  },
   {
     name: 'Utilization',
-    path: '/_usage/utilization',
+    path: '/@ui/usage/utilization',
     page: UtilizationPage,
     hasDetail: false,
   },
   {
     name: 'Explore',
-    path: '/_usage/explore',
+    path: '/@ui/usage/explore',
     page: ExplorePage,
     hasDetail: false,
   },

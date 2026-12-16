@@ -78,7 +78,7 @@ describe('usage dashboard data hook', () => {
     seen = useUsageData(props.path, props.extra);
     return null;
   }
-  const probe = (path = '/api/usage', extra?: Record<string, string>) =>
+  const probe = (path = '/@ui/api/usage', extra?: Record<string, string>) =>
     createElement(Probe, { path, extra });
 
   beforeEach(() => {
@@ -112,7 +112,7 @@ describe('usage dashboard data hook', () => {
       configurable: true,
       get: () => visibility,
     });
-    window.history.replaceState(null, '', '/_usage');
+    window.history.replaceState(null, '', '/@ui/usage');
     container = document.createElement('div');
     document.body.append(container);
     root = createRoot(container);
@@ -125,10 +125,10 @@ describe('usage dashboard data hook', () => {
 
   // @lat: [[usage-dashboard-data-hook#Usage Dashboard Data Hook#The request carries the filters and extra parameters]]
   it('sends the filters and extra parameters', async () => {
-    window.history.replaceState(null, '', '/_usage?agent=claude&issue=lat-1');
-    await render(probe('/api/usage', { limit: '5' }));
+    window.history.replaceState(null, '', '/@ui/usage?agent=claude&issue=lat-1');
+    await render(probe('/@ui/api/usage', { limit: '5' }));
     const url = new URL(last().url, 'http://x');
-    expect(url.pathname).toBe('/api/usage');
+    expect(url.pathname).toBe('/@ui/api/usage');
     expect(Object.fromEntries(url.searchParams)).toEqual({
       agent: 'claude',
       issue: 'lat-1',
@@ -144,7 +144,7 @@ describe('usage dashboard data hook', () => {
     await render(probe());
     await respond(last(), { n: 1 });
     await act(async () => {
-      window.history.replaceState(null, '', '/_usage?agent=codex');
+      window.history.replaceState(null, '', '/@ui/usage?agent=codex');
       window.dispatchEvent(new Event('usage-location-change'));
     });
     expect(requests).toHaveLength(2);
@@ -180,7 +180,7 @@ describe('usage dashboard data hook', () => {
     );
     await render(probe());
     await act(async () => {
-      window.history.replaceState(null, '', '/_usage?agent=codex');
+      window.history.replaceState(null, '', '/@ui/usage?agent=codex');
       window.dispatchEvent(new Event('usage-location-change'));
     });
     const [older, newer] = requests;
@@ -212,7 +212,7 @@ describe('usage dashboard data hook', () => {
   it('refetches once per change event for all components', async () => {
     const seenBy: unknown[] = [];
     function Second() {
-      seenBy.push(useUsageData('/api/usage').data);
+      seenBy.push(useUsageData('/@ui/api/usage').data);
       return null;
     }
     await render(createElement('div', null, probe(), createElement(Second)));
@@ -249,12 +249,12 @@ describe('usage dashboard data hook', () => {
   // @lat: [[usage-dashboard-data-hook#Usage Dashboard Data Hook#Components share one stream]]
   it('shares one stream and closes it with the last subscriber', async () => {
     function Two() {
-      useUsageData('/api/usage/findings');
+      useUsageData('/@ui/api/usage/findings');
       return null;
     }
     await render(createElement('div', null, probe(), createElement(Two)));
     expect(FakeEventSource.instances).toHaveLength(1);
-    expect(FakeEventSource.instances[0].url).toBe('/api/usage/events');
+    expect(FakeEventSource.instances[0].url).toBe('/@ui/api/usage/events');
     await render(probe());
     expect(openStreams()).toHaveLength(1);
     await render(createElement('div'));
@@ -265,8 +265,8 @@ describe('usage dashboard data hook', () => {
   it('keeps one stream across page navigation', async () => {
     await render(createElement(UsageApp));
     expect(openStreams()).toHaveLength(1);
-    await act(async () => navigateTo('/_usage/findings'));
-    await act(async () => navigateTo('/_usage/sessions'));
+    await act(async () => navigateTo('/@ui/usage/findings'));
+    await act(async () => navigateTo('/@ui/usage/sessions'));
     expect(FakeEventSource.instances).toHaveLength(1);
     expect(openStreams()).toHaveLength(1);
   });
@@ -378,7 +378,7 @@ describe('usage dashboard data hook', () => {
       'fetch',
       vi.fn(async (url: string) => {
         const params = new URL(url, 'http://x').searchParams;
-        expect(new URL(url, 'http://x').pathname).toBe('/api/usage/raw');
+        expect(new URL(url, 'http://x').pathname).toBe('/@ui/api/usage/raw');
         expect(params.get('agent')).toBe('claude');
         return new Response(JSON.stringify(pages[params.get('cursor') ?? '']));
       }),

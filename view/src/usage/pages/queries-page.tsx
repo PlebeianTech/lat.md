@@ -39,9 +39,9 @@ function Link({ to, children }: { to: string; children: ReactNode }) {
 }
 
 const queryPath = (query: string, search: string) =>
-  `/_usage/queries/${encodeURIComponent(query)}${search}`;
+  `/@ui/usage/queries/${encodeURIComponent(query)}${search}`;
 const sectionPath = (sectionId: string, search: string) =>
-  `/_usage/knowledge/${encodeURIComponent(sectionId)}${search}`;
+  `/@ui/usage/knowledge/${encodeURIComponent(sectionId)}${search}`;
 
 function searchesPerDay(row: QueryRow): SparklinePoint[] {
   return row.daily.map((point) => ({ day: point.day, value: point.searches }));
@@ -196,7 +196,7 @@ function QueryDetail({
   return (
     <section>
       <p>
-        <Link to={`/_usage/queries${search}`}>Queries</Link>
+        <Link to={`/@ui/usage/queries${search}`}>Queries</Link>
       </p>
       <h1 style={WRAP}>{row?.key ?? id}</h1>
       {row ? (
@@ -224,7 +224,8 @@ function QueryDetail({
 
 export function QueriesPage({ id }: UsagePageProps) {
   const search = useFilterSearch();
-  const { data, error, loading } = useUsageData<UsageOverview>('/api/usage');
+  const { data, error, loading } =
+    useUsageData<UsageOverview>('/@ui/api/usage');
   return (
     <section>
       {error && <p role="alert">{error.message}</p>}

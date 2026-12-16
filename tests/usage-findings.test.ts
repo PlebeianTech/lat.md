@@ -348,7 +348,7 @@ afterEach(async () => {
 });
 
 async function findings(query = '') {
-  const response = await fetch(`${server.url}api/usage/findings${query}`);
+  const response = await fetch(`${server.url}@ui/api/usage/findings${query}`);
   expect(response.status).toBe(200);
   return (await response.json()) as FindingsResult;
 }

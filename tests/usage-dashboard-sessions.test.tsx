@@ -224,7 +224,7 @@ describe('usage dashboard sessions page', () => {
     });
 
   async function show(id?: string, search = '') {
-    window.history.replaceState(null, '', `/_usage/sessions${search}`);
+    window.history.replaceState(null, '', `/@ui/usage/sessions${search}`);
     await act(async () => root.render(createElement(SessionsPage, { id })));
     await act(async () => {});
   }
@@ -246,14 +246,14 @@ describe('usage dashboard sessions page', () => {
         requests.push(url);
         if (hang) return new Promise<never>(() => {});
         const path = url.split('?')[0];
-        if (path === '/api/usage/sessions' && failSummary)
+        if (path === '/@ui/api/usage/sessions' && failSummary)
           return {
             ok: false,
             status: 500,
             json: async () => ({ error: failSummary }),
           };
         const body =
-          path === '/api/usage/raw'
+          path === '/@ui/api/usage/raw'
             ? rawPages(new URL(url, 'http://x').searchParams.get('cursor'))
             : summary(sessions);
         return { ok: true, status: 200, json: async () => body };
@@ -326,7 +326,7 @@ describe('usage dashboard sessions page', () => {
         ? { records: many(0, 200), next_cursor: 'next', total: 250 }
         : { records: many(200, 250), next_cursor: null, total: 250 };
     await show('sess-1');
-    const rawUrls = requests.filter((u) => u.startsWith('/api/usage/raw'));
+    const rawUrls = requests.filter((u) => u.startsWith('/@ui/api/usage/raw'));
     expect(rawUrls).toHaveLength(2);
     expect(rawUrls[0]).toContain('session=sess-1');
     expect(rawUrls[1]).toContain('cursor=next');
@@ -448,16 +448,16 @@ describe('usage dashboard sessions page', () => {
       (a) => a.textContent === 'Fix the parser',
     )!;
     expect(rowLink.getAttribute('href')).toBe(
-      `/_usage/sessions/sess-1${filters}`,
+      `/@ui/usage/sessions/sess-1${filters}`,
     );
     sessions = [parent, subagent];
     await show('sess-sub', filters);
-    expect(hrefs()).toContain(`/_usage/sessions${filters}`);
-    expect(hrefs()).toContain(`/_usage/sessions/sess-1${filters}`);
+    expect(hrefs()).toContain(`/@ui/usage/sessions${filters}`);
+    expect(hrefs()).toContain(`/@ui/usage/sessions/sess-1${filters}`);
     await show('sess-1', filters);
-    expect(hrefs()).toContain(`/_usage/issues/lat-1${filters}`);
-    expect(hrefs()).toContain(`/_usage/issues/lat-2${filters}`);
-    expect(hrefs()).toContain(`/_usage/sessions/sess-sub${filters}`);
+    expect(hrefs()).toContain(`/@ui/usage/issues/lat-1${filters}`);
+    expect(hrefs()).toContain(`/@ui/usage/issues/lat-2${filters}`);
+    expect(hrefs()).toContain(`/@ui/usage/sessions/sess-sub${filters}`);
   });
 
   // @lat: [[usage-dashboard-sessions#Usage Dashboard Sessions#Loading and error states]]

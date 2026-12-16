@@ -186,7 +186,7 @@ export interface DocumentRow extends Row {
   sections_read: number;
 }
 
-/** What `Aggregator.summary` returns; GET /api/usage serves it as a `UsageOverview`. */
+/** What `Aggregator.summary` returns; GET /@ui/api/usage serves it as a `UsageOverview`. */
 export interface UsageSummary {
   filters: UsageFilters;
   range: {
@@ -214,10 +214,10 @@ export interface UsageSummary {
   extensions: Record<string, unknown>;
 }
 
-/** Response of GET /api/usage: the summary without the session rows. */
+/** Response of GET /@ui/api/usage: the summary without the session rows. */
 export type UsageOverview = Omit<UsageSummary, 'sessions'>;
 
-/** Response of GET /api/usage/sessions. */
+/** Response of GET /@ui/api/usage/sessions. */
 export interface UsageSessions {
   sessions: SessionRow[];
 }

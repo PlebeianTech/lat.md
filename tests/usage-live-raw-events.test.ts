@@ -165,7 +165,7 @@ afterEach(async () => {
 });
 
 async function get(query = '') {
-  const response = await fetch(`${server.url}api/usage/raw${query}`);
+  const response = await fetch(`${server.url}@ui/api/usage/raw${query}`);
   return { status: response.status, text: await response.text() };
 }
 
@@ -524,7 +524,7 @@ describe('usage raw events endpoint', () => {
   // @lat: [[usage-live-raw-events#Usage Live Raw Events#One bd watcher serves the summary and the index]]
   it('makes one bd watcher for the summary and the raw index of a root', async () => {
     scenario();
-    const summary = await fetch(`${server.url}api/usage`);
+    const summary = await fetch(`${server.url}@ui/api/usage`);
     expect(summary.status).toBe(200);
     await page();
     await facet('command');
@@ -537,7 +537,7 @@ describe('usage raw events endpoint', () => {
   // @lat: [[usage-live-raw-events#Usage Live Raw Events#Findings share the watcher of the root]]
   it('makes one bd watcher when the findings route is requested first', async () => {
     scenario();
-    const findings = await fetch(`${server.url}api/usage/findings`);
+    const findings = await fetch(`${server.url}@ui/api/usage/findings`);
     expect(findings.status).toBe(200);
     await page();
     expect(fakes.createBdWatcher).toHaveBeenCalledTimes(1);
@@ -565,7 +565,7 @@ describe('usage raw events endpoint', () => {
     const checking = checkUsageLive(root);
     const statuses = await Promise.all([
       ...Array.from({ length: 10 }, () => get().then((r) => r.status)),
-      fetch(`${server.url}api/usage/findings`).then((r) => r.status),
+      fetch(`${server.url}@ui/api/usage/findings`).then((r) => r.status),
     ]);
     await checking;
     expect(statuses).toEqual(Array(11).fill(200));
@@ -575,10 +575,10 @@ describe('usage raw events endpoint', () => {
   // @lat: [[usage-live-raw-events#Usage Live Raw Events#Raw and findings requests share the discovery of a change]]
   it('discovers each source once when the findings request is the first to read the index', async () => {
     const discoveries = countDiscoveries();
-    expect((await fetch(`${server.url}api/usage`)).status).toBe(200);
+    expect((await fetch(`${server.url}@ui/api/usage`)).status).toBe(200);
     const before = discoveries();
     await checkUsageLive(root);
-    const findings = await fetch(`${server.url}api/usage/findings`);
+    const findings = await fetch(`${server.url}@ui/api/usage/findings`);
     expect(findings.status).toBe(200);
     expect(discoveries()).toEqual(before.map((calls) => calls + 1));
   });

@@ -283,10 +283,10 @@ describe('reading usage never opts a project in', () => {
     try {
       const get = async (path: string) =>
         (await fetch(server.url + path)).json();
-      const summary = await get('api/usage');
+      const summary = await get('@ui/api/usage');
       expect(summary.totals.tokens.messages).toBe(0);
-      expect((await get('api/usage/raw')).records).toEqual([]);
-      expect((await get('api/usage/findings')).findings).toEqual([]);
+      expect((await get('@ui/api/usage/raw')).records).toEqual([]);
+      expect((await get('@ui/api/usage/findings')).findings).toEqual([]);
       expect(fake.reads).toBe(0);
       expect(existsSync(latDir(root))).toBe(false);
     } finally {

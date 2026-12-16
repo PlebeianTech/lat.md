@@ -168,7 +168,7 @@ describe('usage dashboard explore page', () => {
     facetBox(field, value).closest('label')!.textContent!;
 
   async function show(searchString = '') {
-    window.history.replaceState(null, '', `/_usage/explore${searchString}`);
+    window.history.replaceState(null, '', `/@ui/usage/explore${searchString}`);
     await act(async () => root.render(createElement(ExplorePage, {})));
     await act(async () => {});
     await act(async () => {});
@@ -215,7 +215,7 @@ describe('usage dashboard explore page', () => {
           });
         }
         const facet = params.get('facet') as FacetField | null;
-        if (path === '/api/usage/raw' && facet)
+        if (path === '/@ui/api/usage/raw' && facet)
           return {
             ok: true,
             status: 200,
@@ -271,7 +271,7 @@ describe('usage dashboard explore page', () => {
     await click(facetBox('agent', 'codex'));
     const table = requests.filter(
       (r) =>
-        r.startsWith('/api/usage/raw') &&
+        r.startsWith('/@ui/api/usage/raw') &&
         !r.includes('facet=') &&
         r.includes('where.agent'),
     );
@@ -334,7 +334,7 @@ describe('usage dashboard explore page', () => {
     expect(rowIds()).toEqual(['u1', 'u2']);
     hangEvents = true;
     await act(async () => {
-      window.history.replaceState(null, '', '/_usage/explore?event=k1');
+      window.history.replaceState(null, '', '/@ui/usage/explore?event=k1');
       window.dispatchEvent(new Event('usage-location-change'));
     });
     expect(rowIds()).toEqual([]);
@@ -549,7 +549,7 @@ describe('usage dashboard explore page', () => {
   // @lat: [[usage-dashboard-explore#Usage Dashboard Explore#Selected events show exactly those events]]
   it('shows exactly the events named by the event parameter', async () => {
     await show('?agent=claude&event=u2&event=k1');
-    const raw = requests.filter((r) => r.startsWith('/api/usage/raw'));
+    const raw = requests.filter((r) => r.startsWith('/@ui/api/usage/raw'));
     expect(raw.some((r) => r.includes('ids=u2%2Ck1'))).toBe(true);
     expect(rowIds()).toEqual(['u2', 'k1']);
     expect(text()).toContain('Showing 2 selected events');
@@ -650,9 +650,9 @@ describe('usage dashboard explore page', () => {
     const hrefs = [...container.querySelectorAll('a')].map(
       (a) => a.getAttribute('href')!,
     );
-    expect(hrefs).toContain('/_usage/sessions/s1?agent=claude');
+    expect(hrefs).toContain('/@ui/usage/sessions/s1?agent=claude');
     expect(hrefs).toContain(
-      '/_usage/knowledge/cli%23CLI%23Search?agent=claude',
+      '/@ui/usage/knowledge/cli%23CLI%23Search?agent=claude',
     );
   });
 

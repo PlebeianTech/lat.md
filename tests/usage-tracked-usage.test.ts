@@ -177,12 +177,12 @@ describe('lat ui warns once per project root', () => {
       { port: 0, watch: false, git: false, clientDir },
     );
     try {
-      await (await fetch(server.url + 'api/usage')).json();
+      await (await fetch(server.url + '@ui/api/usage')).json();
       expect(occurrences(stderr, WARNING_FIX)).toBe(1);
-      await (await fetch(server.url + 'api/usage')).json();
+      await (await fetch(server.url + '@ui/api/usage')).json();
       expect(occurrences(stderr, WARNING_FIX)).toBe(1);
       stopUsageLive(root);
-      await (await fetch(server.url + 'api/usage')).json();
+      await (await fetch(server.url + '@ui/api/usage')).json();
       expect(occurrences(stderr, WARNING_FIX)).toBe(1);
       expect(stdout).not.toContain(WARNING_FIX);
     } finally {
@@ -215,7 +215,7 @@ describe('lat ui warns once per project root', () => {
       { port: 0, watch: false, git: false, clientDir },
     );
     try {
-      await run(async () => (await fetch(server.url + 'api/usage')).json());
+      await run(async () => (await fetch(server.url + '@ui/api/usage')).json());
     } finally {
       stopUsageLive();
       configureUsageLive({});

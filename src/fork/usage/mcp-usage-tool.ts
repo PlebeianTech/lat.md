@@ -90,7 +90,7 @@ export function registerUsageTool(
           root,
           filters,
           aggregator,
-          url: new URL('http://localhost/api/usage/findings'),
+          url: new URL('http://localhost/@ui/api/usage/findings'),
         });
         return text({
           schema_version: USAGE_SCHEMA_VERSION,

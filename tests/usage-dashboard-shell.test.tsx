@@ -11,15 +11,15 @@ import { forkViewInputs } from '../view/src/usage/vite-inputs';
 Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
 
 const PAGES = [
-  ['Overview', '/_usage'],
-  ['Findings', '/_usage/findings'],
-  ['Sessions', '/_usage/sessions'],
-  ['Issues', '/_usage/issues'],
-  ['Knowledge', '/_usage/knowledge'],
-  ['Queries', '/_usage/queries'],
-  ['Agents', '/_usage/agents'],
-  ['Utilization', '/_usage/utilization'],
-  ['Explore', '/_usage/explore'],
+  ['Overview', '/@ui/usage'],
+  ['Findings', '/@ui/usage/findings'],
+  ['Sessions', '/@ui/usage/sessions'],
+  ['Issues', '/@ui/usage/issues'],
+  ['Knowledge', '/@ui/usage/knowledge'],
+  ['Queries', '/@ui/usage/queries'],
+  ['Agents', '/@ui/usage/agents'],
+  ['Utilization', '/@ui/usage/utilization'],
+  ['Explore', '/@ui/usage/explore'],
 ] as const;
 
 describe('usage dashboard shell', () => {
@@ -59,7 +59,7 @@ describe('usage dashboard shell', () => {
   }
 
   // The endpoint the Sessions page fetches its rows from; one place to change.
-  const SUMMARY_PATH = '/api/usage/sessions';
+  const SUMMARY_PATH = '/@ui/api/usage/sessions';
   const fetchMock = vi.fn((_url: string) => new Promise(() => {}));
   const summaryRequests = () =>
     fetchMock.mock.calls
@@ -104,7 +104,7 @@ describe('usage dashboard shell', () => {
 
   // @lat: [[usage-dashboard-shell#Usage Dashboard Shell#Every navigation entry routes to its page]]
   it('routes every navigation entry to its page', async () => {
-    await open('/_usage');
+    await open('/@ui/usage');
     for (const [name, path] of PAGES) {
       await act(async () => navLink(name).click());
       expect(window.location.pathname).toBe(path);
@@ -115,14 +115,14 @@ describe('usage dashboard shell', () => {
 
   // @lat: [[usage-dashboard-shell#Usage Dashboard Shell#Detail paths route with their id]]
   it('routes detail paths with their id', async () => {
-    await open('/_usage/sessions/abc');
+    await open('/@ui/usage/sessions/abc');
     expect(main().textContent).toContain('Sessions');
     expect(main().textContent).toContain('abc');
     const id = 'cli#CLI#search/Backend selection';
-    await open(`/_usage/knowledge/${encodeURIComponent(id)}`);
+    await open(`/@ui/usage/knowledge/${encodeURIComponent(id)}`);
     expect(main().textContent).toContain('Knowledge');
     expect(main().textContent).toContain(id);
-    await open('/_usage/nowhere');
+    await open('/@ui/usage/nowhere');
     expect(main().textContent).toContain('Page not found');
   });
 
@@ -132,7 +132,7 @@ describe('usage dashboard shell', () => {
       const { filters } = useUsageFilters();
       return createElement('output', null, JSON.stringify(filters));
     }
-    await open('/_usage/sessions');
+    await open('/@ui/usage/sessions');
     await render(
       createElement('div', null, createElement(UsageApp), createElement(Probe)),
     );
@@ -149,14 +149,14 @@ describe('usage dashboard shell', () => {
     expect(new URLSearchParams(window.location.search).has('agent')).toBe(
       false,
     );
-    expect(window.location.pathname).toBe('/_usage/sessions');
+    expect(window.location.pathname).toBe('/@ui/usage/sessions');
   });
 
   // @lat: [[usage-dashboard-shell#Usage Dashboard Shell#Text filters apply on Enter or blur]]
   it.each(['issue', 'session'])(
     'applies the %s filter on blur, not per keystroke',
     async (name) => {
-      await open('/_usage/sessions');
+      await open('/@ui/usage/sessions');
       const before = summaryRequests().length;
       const url = window.location.href;
       await typeInto(name, 'lat-eah.19');
@@ -175,7 +175,7 @@ describe('usage dashboard shell', () => {
   it.each(['issue', 'session'])(
     'applies the %s filter on Enter',
     async (name) => {
-      await open('/_usage/sessions');
+      await open('/@ui/usage/sessions');
       const before = summaryRequests().length;
       await typeInto(name, 'abc');
       expect(summaryRequests().length).toBe(before);
@@ -189,10 +189,10 @@ describe('usage dashboard shell', () => {
 
   // @lat: [[usage-dashboard-shell#Usage Dashboard Shell#Text filters follow the URL]]
   it('shows a filter value that changes in the URL', async () => {
-    await open('/_usage/sessions?issue=lat-1');
+    await open('/@ui/usage/sessions?issue=lat-1');
     expect(field('issue').value).toBe('lat-1');
     await act(async () => {
-      window.history.replaceState(null, '', '/_usage/sessions?issue=lat-2');
+      window.history.replaceState(null, '', '/@ui/usage/sessions?issue=lat-2');
       window.dispatchEvent(new PopStateEvent('popstate'));
     });
     expect(field('issue').value).toBe('lat-2');
@@ -200,7 +200,7 @@ describe('usage dashboard shell', () => {
 
   // @lat: [[usage-dashboard-shell#Usage Dashboard Shell#Date and agent controls apply at once]]
   it('refetches at once when from, to or agent change', async () => {
-    await open('/_usage/sessions');
+    await open('/@ui/usage/sessions');
     for (const [name, value] of [
       ['from', '2026-01-01'],
       ['to', '2026-02-01'],
@@ -221,7 +221,7 @@ describe('usage dashboard shell', () => {
     window.history.replaceState(
       null,
       '',
-      '/_usage/findings?from=2026-01-01&to=2026-02-01&agent=pi&session=s1&issue=lat-1',
+      '/@ui/usage/findings?from=2026-01-01&to=2026-02-01&agent=pi&session=s1&issue=lat-1',
     );
     await render(
       createElement('div', null, createElement(UsageApp), createElement(Probe)),
@@ -244,9 +244,9 @@ describe('usage dashboard shell', () => {
 
   // @lat: [[usage-dashboard-shell#Usage Dashboard Shell#Navigation keeps the filters]]
   it('keeps the filters when navigating', async () => {
-    await open('/_usage?agent=codex&issue=lat-1');
+    await open('/@ui/usage?agent=codex&issue=lat-1');
     await act(async () => navLink('Agents').click());
-    expect(window.location.pathname).toBe('/_usage/agents');
+    expect(window.location.pathname).toBe('/@ui/usage/agents');
     const params = new URLSearchParams(window.location.search);
     expect(params.get('agent')).toBe('codex');
     expect(params.get('issue')).toBe('lat-1');
@@ -254,18 +254,18 @@ describe('usage dashboard shell', () => {
 
   // @lat: [[usage-dashboard-shell#Usage Dashboard Shell#Navigation keeps the filters]]
   it('carries only the filters, not a page parameter such as event', async () => {
-    await open('/_usage/explore?event=evt-1&agent=claude');
+    await open('/@ui/usage/explore?event=evt-1&agent=claude');
     expect(navLink('Sessions').getAttribute('href')).toBe(
-      '/_usage/sessions?agent=claude',
+      '/@ui/usage/sessions?agent=claude',
     );
     expect(navLink('Explore').getAttribute('href')).toBe(
-      '/_usage/explore?agent=claude',
+      '/@ui/usage/explore?agent=claude',
     );
   });
 
   // @lat: [[usage-dashboard-shell#Usage Dashboard Shell#A malformed detail path shows not found]]
   it('shows not found for a malformed escape in a detail path', async () => {
-    await open('/_usage/sessions/%E0%A4%A');
+    await open('/@ui/usage/sessions/%E0%A4%A');
     expect(main().textContent).toContain('Page not found');
   });
 
@@ -280,7 +280,7 @@ describe('usage dashboard shell', () => {
       };
       return createElement('span');
     }
-    await open('/_usage/sessions');
+    await open('/@ui/usage/sessions');
     await render(
       createElement('div', null, createElement(UsageApp), createElement(Probe)),
     );
@@ -301,7 +301,7 @@ describe('usage dashboard shell', () => {
     window.history.replaceState(
       null,
       '',
-      '/_usage/explore?agent=claude&event=e1&event=e2',
+      '/@ui/usage/explore?agent=claude&event=e1&event=e2',
     );
     await render(createElement(Probe));
     await act(async () => apply());
@@ -312,7 +312,7 @@ describe('usage dashboard shell', () => {
 
   // @lat: [[usage-dashboard-shell#Usage Dashboard Shell#An unlisted agent stays visible]]
   it('shows an agent that is not in the known list', async () => {
-    await open('/_usage?agent=mystery');
+    await open('/@ui/usage?agent=mystery');
     expect(field('agent').value).toBe('mystery');
   });
 
@@ -332,7 +332,7 @@ describe('usage dashboard shell', () => {
   // @lat: [[usage-dashboard-shell#Usage Dashboard Shell#A page using the data hook starts out loading]]
   it('reports loading on first render before the fetch resolves', async () => {
     function Probe(): ReactElement {
-      const result = useUsageData<string>('/api/usage');
+      const result = useUsageData<string>('/@ui/api/usage');
       return createElement('output', null, JSON.stringify(result));
     }
     await render(createElement(Probe));

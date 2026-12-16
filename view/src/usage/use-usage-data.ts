@@ -44,7 +44,7 @@ function synchronize(): void {
   // A reopened stream refreshes on its first open, so a retry against a down
   // server never refetches and the refetch follows stream registration.
   let refreshOnOpen = connectedBefore;
-  const source = new EventSource('/api/usage/events');
+  const source = new EventSource('/@ui/api/usage/events');
   stream = source;
   connectedBefore = true;
   source.addEventListener('usage-change', () => notify({ type: 'refresh' }));
@@ -221,7 +221,7 @@ export async function fetchAllUsageEvents(
     addParams(query, params);
     if (cursor) query.set('cursor', cursor);
     const page: RawEventsPage = await fetchJson(
-      withQuery('/api/usage/raw', query),
+      withQuery('/@ui/api/usage/raw', query),
     );
     for (const record of page.records) {
       if (seen.has(record.id)) continue;

@@ -43,7 +43,7 @@ import type { SessionSource } from '../src/fork/usage/sources/types.js';
 import { removeUsageDashboard } from '../src/fork/usage/static-export.js';
 import { writeUsageEvent } from '../src/fork/usage/writer.js';
 
-registerUsageRoute('/api/usage/echo', ({ root, filters, aggregator }) => ({
+registerUsageRoute('/@ui/api/usage/echo', ({ root, filters, aggregator }) => ({
   root,
   filters,
   hasSummary: typeof aggregator.summary === 'function',
@@ -136,7 +136,7 @@ async function getText(path: string) {
 }
 
 async function getUsage(query = '') {
-  const { status, body } = await getText(`/api/usage${query}`);
+  const { status, body } = await getText(`/@ui/api/usage${query}`);
   return { status, json: JSON.parse(body) };
 }
 
@@ -144,7 +144,7 @@ async function getUsage(query = '') {
 function openStream() {
   let received = '';
   const waiting = new Set<() => void>();
-  const req = request(server.url + 'api/usage/events', (res) => {
+  const req = request(server.url + '@ui/api/usage/events', (res) => {
     res.setEncoding('utf8');
     res.on('data', (chunk: string) => {
       received += chunk;
@@ -173,14 +173,14 @@ function openStream() {
 describe('usage live server', () => {
   // @lat: [[usage-live#Usage Live#Routes register through registerUsageRoute]]
   it('serves a registered route with its filters and the aggregator', async () => {
-    const { status, body } = await getText('/api/usage/echo?agent=codex');
+    const { status, body } = await getText('/@ui/api/usage/echo?agent=codex');
     expect(status).toBe(200);
     expect(JSON.parse(body)).toEqual({
       root,
       filters: { agent: 'codex' },
       hasSummary: true,
     });
-    expect(() => registerUsageRoute('/api/usage', () => null)).toThrow(
+    expect(() => registerUsageRoute('/@ui/api/usage', () => null)).toThrow(
       /already registered/,
     );
   });
@@ -207,7 +207,7 @@ describe('usage live server', () => {
   });
 
   // @lat: [[usage-live#Usage Live#The session rows have their own route]]
-  it('serves the session rows from /api/usage/sessions, not /api/usage', async () => {
+  it('serves the session rows from /@ui/api/usage/sessions, not /@ui/api/usage', async () => {
     writeUsageEvent(root, usage({ ts: '2026-11-07T12:00:00Z' }));
     writeUsageEvent(
       root,
@@ -216,12 +216,12 @@ describe('usage live server', () => {
     const overview = await getUsage();
     expect(overview.json).not.toHaveProperty('sessions');
     expect(overview.json.totals.commands).toBe(2);
-    const all = JSON.parse((await getText('/api/usage/sessions')).body);
+    const all = JSON.parse((await getText('/@ui/api/usage/sessions')).body);
     expect(all.schema_version).toBe(USAGE_SCHEMA_VERSION);
     expect(all.sessions.length).toBeGreaterThan(0);
     expect(Object.keys(all).sort()).toEqual(['schema_version', 'sessions']);
     const narrowed = JSON.parse(
-      (await getText('/api/usage/sessions?from=2026-11-08')).body,
+      (await getText('/@ui/api/usage/sessions?from=2026-11-08')).body,
     );
     expect(narrowed.sessions.length).toBeLessThan(all.sessions.length);
   });
@@ -747,7 +747,7 @@ describe('usage live server', () => {
       { port: 0, watch: false, git: false, clientDir: join(root, 'client') },
     );
     try {
-      expect((await fetch(nested.url + 'api/usage')).status).toBe(200);
+      expect((await fetch(nested.url + '@ui/api/usage')).status).toBe(200);
       writeFileSync(join(reflog, 'HEAD'), 'ab');
       await checkUsageLive(project);
       expect(forgotten).toHaveBeenCalledTimes(1);
@@ -759,21 +759,69 @@ describe('usage live server', () => {
 
   // @lat: [[usage-live#Usage Live#The dashboard page is served at any depth]]
   it('serves usage.html with rewritten asset URLs at any depth', async () => {
-    for (const path of ['/_usage', '/_usage/', '/_usage/sessions/x']) {
+    for (const path of ['/@ui/usage', '/@ui/usage/', '/@ui/usage/sessions/x']) {
       const { status, body } = await getText(path);
       expect(status).toBe(200);
       expect(body).toContain('src="/@ui/assets/usage.js"');
     }
-    expect((await getText('/_usagely')).status).toBe(404);
+    expect((await getText('/@ui/usagely')).status).toBe(404);
     rmSync(join(root, 'client', 'usage.html'));
-    expect((await getText('/_usage')).status).toBe(404);
+    expect((await getText('/@ui/usage')).status).toBe(404);
+  });
+
+  // @lat: [[usage-live#Usage Live#Shared views skip usage routes]]
+  it('leaves usage routes unavailable in a shared view', async () => {
+    await server.close();
+    server = await startViewServer(
+      {
+        projectRoot: root,
+        latDir: join(root, 'lat.md'),
+        mode: 'cli',
+        styler: plainStyler,
+      },
+      {
+        host: 'localhost',
+        port: 0,
+        watch: false,
+        git: false,
+        clientDir: join(root, 'client'),
+      },
+    );
+    for (const path of [
+      '@ui/usage',
+      '@ui/usage/sessions',
+      '@ui/api/usage',
+      '@ui/api/usage/sessions',
+      '@ui/api/usage/findings',
+      '@ui/api/usage/raw',
+      '@ui/api/usage/events',
+    ]) {
+      for (const method of ['GET', 'HEAD', 'POST']) {
+        const response = await fetch(server.url + path, {
+          method,
+          signal: AbortSignal.timeout(2000),
+        });
+        await response.body?.cancel();
+        expect(response.status).toBe(method === 'POST' ? 405 : 404);
+      }
+    }
+    expect(usageLiveStatus(root)).toEqual({ watching: false, streams: 0 });
   });
 
   // @lat: [[usage-live#Usage Live#Documents named usage stay reachable]]
-  it('leaves /usage and /usage/<doc> to the document routes', async () => {
+  it('serves usage documents alongside the dashboard and live API', async () => {
+    mkdirSync(join(root, 'lat.md', '_usage'));
+    writeFileSync(join(root, 'lat.md', '_usage.md'), '# Notes\n');
+    writeFileSync(join(root, 'lat.md', '_usage', 'guide.md'), '# Guide\n');
     mkdirSync(join(root, 'lat.md', 'usage'));
     writeFileSync(join(root, 'lat.md', 'usage', 'guide.md'), '# Guide\n');
     writeFileSync(join(root, 'lat.md', 'usage.md'), '# Usage\n');
+    mkdirSync(join(root, 'lat.md', 'api', 'usage'), { recursive: true });
+    writeFileSync(join(root, 'lat.md', 'api', 'usage.md'), '# Usage API\n');
+    writeFileSync(
+      join(root, 'lat.md', 'api', 'usage', 'sessions.md'),
+      '# Usage Sessions\n',
+    );
     writeFileSync(
       join(root, 'client', 'index.html'),
       '<!doctype html><html><head></head><body>app</body></html>',
@@ -788,12 +836,28 @@ describe('usage live server', () => {
       },
       { port: 0, watch: false, git: false, clientDir: join(root, 'client') },
     );
-    for (const path of ['/usage', '/usage/guide']) {
+    for (const path of [
+      '/usage',
+      '/usage/guide',
+      '/_usage',
+      '/_usage/guide',
+      '/api/usage',
+      '/api/usage/sessions',
+    ]) {
       const { status, body } = await getText(path);
       expect(status).toBe(200);
       expect(body).toContain('<body>app</body>');
       expect(body).not.toContain('usage.js');
     }
+    const overview = await getUsage();
+    expect(overview.status).toBe(200);
+    expect(overview.json.schema_version).toBe(USAGE_SCHEMA_VERSION);
+    const sessions = await getText('/@ui/api/usage/sessions');
+    expect(sessions.status).toBe(200);
+    expect(JSON.parse(sessions.body)).toEqual({
+      schema_version: USAGE_SCHEMA_VERSION,
+      sessions: [],
+    });
   });
 
   // @lat: [[usage-live#Usage Live#A restart resumes from state.json]]

@@ -132,7 +132,7 @@ function EventTable({
                 <td style={WRAP}>
                   {record.session_id ? (
                     <Link
-                      to={`/_usage/sessions/${encodeURIComponent(record.session_id)}${filterSearch}`}
+                      to={`/@ui/usage/sessions/${encodeURIComponent(record.session_id)}${filterSearch}`}
                     >
                       {record.session_id}
                     </Link>
@@ -148,7 +148,7 @@ function EventTable({
                 <td style={WRAP}>
                   {sectionId ? (
                     <Link
-                      to={`/_usage/knowledge/${encodeURIComponent(sectionId)}${filterSearch}`}
+                      to={`/@ui/usage/knowledge/${encodeURIComponent(sectionId)}${filterSearch}`}
                     >
                       {sectionId}
                     </Link>
@@ -187,7 +187,7 @@ function GroupTable({
   field: FacetField;
   params: QueryParams;
 }) {
-  const { data: facet, error } = useUsageData<RawFacet>('/api/usage/raw', {
+  const { data: facet, error } = useUsageData<RawFacet>('/@ui/api/usage/raw', {
     ...params,
     facet: field,
   });
@@ -291,7 +291,7 @@ function FacetSlot({
   onToggle: (field: FacetField, value: string) => void;
 }) {
   // A facet counts over the other fields' ticks, so its own values stay listed.
-  const { data: facet, error } = useUsageData<RawFacet>('/api/usage/raw', {
+  const { data: facet, error } = useUsageData<RawFacet>('/@ui/api/usage/raw', {
     ...selectionParams(selection, ids, field),
     facet: field,
   });
@@ -321,7 +321,7 @@ function OlderEvents({
   cursor: string;
   onPage: (page: UsageData<RawEventsPage>) => void;
 }) {
-  const page = useUsageData<RawEventsPage>('/api/usage/raw', {
+  const page = useUsageData<RawEventsPage>('/@ui/api/usage/raw', {
     ...params,
     cursor,
   });
@@ -341,7 +341,7 @@ function PagedEvents({
   const [records, setRecords] = useState<RawRecord[]>([]);
   const loaded = useRef<RawRecord[]>([]);
   loaded.current = records;
-  const first = useUsageData<RawEventsPage>('/api/usage/raw', params);
+  const first = useUsageData<RawEventsPage>('/@ui/api/usage/raw', params);
   const { data, error, loading } = first;
   const lastPage = cursor ? older : first;
   const awaitingOlder = !!cursor && !older?.data && !older?.error;

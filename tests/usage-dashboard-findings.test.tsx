@@ -63,7 +63,7 @@ const rawPage: RawEventsPage = {
 
 function serve(result: Partial<FindingsResult>, extra = {}) {
   useUsageData.mockImplementation((path: string) =>
-    path === '/api/usage/raw'
+    path === '/@ui/api/usage/raw'
       ? { data: rawPage, error: undefined, loading: false }
       : {
           data: { schema_version: 1, findings: [], errors: [], ...result },
@@ -80,7 +80,7 @@ describe('usage dashboard findings page', () => {
   const text = () => container.textContent!;
   const links = () => [...container.querySelectorAll('a')];
   async function show(id?: string, search = '') {
-    window.history.replaceState(null, '', `/_usage/findings${search}`);
+    window.history.replaceState(null, '', `/@ui/usage/findings${search}`);
     await act(async () => root.render(createElement(FindingsPage, { id })));
   }
 
@@ -256,7 +256,7 @@ describe('usage dashboard findings page', () => {
     await show(miss.id, '?agent=claude');
     const link = links().find((a) => a.textContent === sectionId);
     expect(link?.getAttribute('href')).toBe(
-      `/_usage/knowledge/${encodeURIComponent(sectionId)}?agent=claude`,
+      `/@ui/usage/knowledge/${encodeURIComponent(sectionId)}?agent=claude`,
     );
     expect(text()).toContain('Expected section');
   });
@@ -265,16 +265,16 @@ describe('usage dashboard findings page', () => {
   it('lists evidence events with session and issue links', async () => {
     serve({ findings: [emptySearch] });
     await show(emptySearch.id, '?agent=claude');
-    expect(useUsageData).toHaveBeenCalledWith('/api/usage/raw', {
+    expect(useUsageData).toHaveBeenCalledWith('/@ui/api/usage/raw', {
       ids: 'e1,e2',
     });
     expect(text()).toContain('e1');
     const hrefs = links().map((a) => a.getAttribute('href'));
-    expect(hrefs).toContain('/_usage/sessions/sess-1?agent=claude');
-    expect(hrefs).toContain('/_usage/issues/lat-1?agent=claude');
-    expect(hrefs).toContain('/_usage/issues/lat-2?agent=claude');
+    expect(hrefs).toContain('/@ui/usage/sessions/sess-1?agent=claude');
+    expect(hrefs).toContain('/@ui/usage/issues/lat-1?agent=claude');
+    expect(hrefs).toContain('/@ui/usage/issues/lat-2?agent=claude');
     expect(
-      hrefs.some((h) => h?.startsWith('/_usage/explore?agent=claude')),
+      hrefs.some((h) => h?.startsWith('/@ui/usage/explore?agent=claude')),
     ).toBe(true);
   });
 
@@ -311,7 +311,7 @@ describe('usage dashboard findings page', () => {
     expect(text()).toContain('nothing read the section');
     expect(text()).not.toContain('events in');
     expect(useUsageData).not.toHaveBeenCalledWith(
-      '/api/usage/raw',
+      '/@ui/api/usage/raw',
       expect.anything(),
     );
   });
@@ -323,7 +323,7 @@ describe('usage dashboard findings page', () => {
     expect(text()).toContain('no longer applies under the current filters');
     expect(
       links().some(
-        (a) => a.getAttribute('href') === '/_usage/findings?agent=pi',
+        (a) => a.getAttribute('href') === '/@ui/usage/findings?agent=pi',
       ),
     ).toBe(true);
   });
@@ -334,7 +334,7 @@ describe('usage dashboard findings page', () => {
     await show(undefined, '?issue=lat-9&from=2026-01-01');
     const detail = links().find((a) => a.textContent === 'lat.md/notes.md')!;
     expect(detail.getAttribute('href')).toBe(
-      `/_usage/findings/${encodeURIComponent(bypassed.id)}?from=2026-01-01&issue=lat-9`,
+      `/@ui/usage/findings/${encodeURIComponent(bypassed.id)}?from=2026-01-01&issue=lat-9`,
     );
   });
 

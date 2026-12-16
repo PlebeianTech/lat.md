@@ -200,7 +200,7 @@ describe('usage dashboard issues page', () => {
     click(container.querySelector(`button[aria-label="Expand ${name}"]`)!);
 
   async function show(id?: string, search = '') {
-    window.history.replaceState(null, '', `/_usage/issues${search}`);
+    window.history.replaceState(null, '', `/@ui/usage/issues${search}`);
     await act(async () => root.render(createElement(IssuesPage, { id })));
     await act(async () => {});
   }
@@ -223,7 +223,7 @@ describe('usage dashboard issues page', () => {
       vi.fn(async (url: string) => {
         requests.push(url);
         if (hang) return new Promise<never>(() => {});
-        if (url.startsWith('/api/usage/sessions')) {
+        if (url.startsWith('/@ui/api/usage/sessions')) {
           if (sessionsMode === 'hang') return new Promise<never>(() => {});
           if (sessionsMode === 'fail')
             return {
@@ -389,7 +389,7 @@ describe('usage dashboard issues page', () => {
   it('shows signals, children and sessions on the detail view', async () => {
     await show('lat-e');
     expect(requests.map((u) => u.split('?')[0])).toContain(
-      '/api/usage/sessions',
+      '/@ui/api/usage/sessions',
     );
     expect(text()).toContain('Issues');
     expect(text()).toContain('Big epic');
@@ -447,11 +447,11 @@ describe('usage dashboard issues page', () => {
     const rowLink = [...container.querySelectorAll('a')].find(
       (a) => a.textContent === 'lat-x Other thing',
     )!;
-    expect(rowLink.getAttribute('href')).toBe(`/_usage/issues/lat-x${filters}`);
+    expect(rowLink.getAttribute('href')).toBe(`/@ui/usage/issues/lat-x${filters}`);
     await show('lat-e', filters);
-    expect(hrefs()).toContain(`/_usage/issues${filters}`);
-    expect(hrefs()).toContain(`/_usage/issues/lat-e.1${filters}`);
-    expect(hrefs()).toContain(`/_usage/sessions/sess-a${filters}`);
+    expect(hrefs()).toContain(`/@ui/usage/issues${filters}`);
+    expect(hrefs()).toContain(`/@ui/usage/issues/lat-e.1${filters}`);
+    expect(hrefs()).toContain(`/@ui/usage/sessions/sess-a${filters}`);
   });
 
   // @lat: [[usage-dashboard-issues#Usage Dashboard Issues#The session list waits for its own request]]

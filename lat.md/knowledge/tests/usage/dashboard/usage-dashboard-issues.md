@@ -35,7 +35,7 @@ Every link to another page or detail view carries the current filters as a query
 
 ## The session list waits for its own request
 
-The detail view fetches `/api/usage/sessions`. While that request loads it says so, and if it fails it shows the error; neither case claims the issue has no sessions.
+The detail view fetches `/@ui/api/usage/sessions`. While that request loads it says so, and if it fails it shows the error; neither case claims the issue has no sessions.
 
 ## Loading and error states
 

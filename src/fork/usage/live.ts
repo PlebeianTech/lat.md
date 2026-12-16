@@ -5,14 +5,14 @@
  * REGISTRATION POINT. A later issue adds a JSON route by appending ONE line to
  * the ROUTES block at the bottom of this file:
  *
- *   registerUsageRoute('/api/usage/example', exampleHandler);
+ *   registerUsageRoute('/@ui/api/usage/example', exampleHandler);
  *
  * Nothing else in this file changes for a route; the handler lives in its
  * owner's file.
  *
  * Lifecycle. `src/view/server.ts` has one dispatch line and cannot hook the
  * server's close(), so the watchers belong to this module: they start on the
- * first request under /api/usage and stop when the last event-stream client
+ * first request under /@ui/api/usage and stop when the last event-stream client
  * disconnects. A client that only ever sends plain GETs leaves them running
  * until the process ends; they are unref'd and never keep it alive.
  *
@@ -94,7 +94,7 @@ export interface UsageLiveOptions extends Partial<AggregatorOptions> {
   debounceMs?: number;
 }
 
-const EVENTS_PATH = '/api/usage/events';
+const EVENTS_PATH = '/@ui/api/usage/events';
 const LOG_FILE = /^events-\d{4}-\d{2}\.jsonl$/;
 const instanceId = randomUUID();
 const routes = new Map<string, UsageRouteHandler>();
@@ -486,7 +486,7 @@ export async function handleUsage(
   const headOnly = method === 'HEAD';
   const url = new URL(req.url ?? '/', `http://${req.headers.host}`);
   const { pathname } = url;
-  if (pathname === '/_usage' || pathname.startsWith('/_usage/')) {
+  if (pathname === '/@ui/usage' || pathname.startsWith('/@ui/usage/')) {
     await sendDashboard(res, clientDir, headOnly);
     return true;
   }
@@ -544,7 +544,7 @@ async function usageSessions({ filters, aggregator }: UsageRouteContext) {
 }
 
 // ROUTES: append one registerUsageRoute line per route below this line.
-registerUsageRoute('/api/usage', usageAggregate);
-registerUsageRoute('/api/usage/sessions', usageSessions);
-registerUsageRoute('/api/usage/raw', rawEventsRoute);
-registerUsageRoute('/api/usage/findings', findingsRoute);
+registerUsageRoute('/@ui/api/usage', usageAggregate);
+registerUsageRoute('/@ui/api/usage/sessions', usageSessions);
+registerUsageRoute('/@ui/api/usage/raw', rawEventsRoute);
+registerUsageRoute('/@ui/api/usage/findings', findingsRoute);

@@ -145,7 +145,7 @@ function AgentsTable({
   const { filters } = useUsageFilters();
   const overviewFor = (agent: string) => {
     const query = filtersToSearchParams({ ...filters, agent }).toString();
-    return `/_usage?${query}`;
+    return `/@ui/usage?${query}`;
   };
   return (
     <EntityTable<Entry>
@@ -204,7 +204,8 @@ function AgentsTable({
 }
 
 export function AgentsPage(_props: UsagePageProps) {
-  const { data, error, loading } = useUsageData<UsageOverview>('/api/usage');
+  const { data, error, loading } =
+    useUsageData<UsageOverview>('/@ui/api/usage');
   const entries = data ? entriesOf(data.agents) : [];
   return (
     <section>
