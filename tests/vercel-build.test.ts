@@ -11,7 +11,10 @@ import {
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { uiBuildServerCommand } from '../src/cli/ui-build-server.js';
-import { plainStyler, type CmdContext } from '@plebeiantech/lat.md-core/context';
+import {
+  plainStyler,
+  type CmdContext,
+} from '@plebeiantech/lat.md-core/context';
 import { buildVercelOutput } from '../src/view/vercel-build.js';
 import { buildVercelServerView } from '../src/view/vercel-server-build.js';
 
@@ -134,7 +137,7 @@ describe('Vercel UI builds', () => {
       );
       expect(result.files).toBe(traced.length + 2);
       expect(result.functionPath).toBe(
-        join('functions', 'project', 'api', 'search.func'),
+        join('functions', 'project', '@ui', 'api', 'search.func'),
       );
       expect(
         readFileSync(
@@ -183,7 +186,7 @@ describe('Vercel UI builds', () => {
         dest: '/index.html',
       });
       expect(config.routes).toContainEqual({
-        src: '/(?:.*?/)?assets/.*',
+        src: '/(?:.*?/)?@ui/assets/.*',
         headers: {
           'Cache-Control': 'public, max-age=31536000, immutable',
         },
@@ -227,7 +230,7 @@ describe('Vercel UI builds', () => {
             writeFileSync(join(output, 'config.json'), '{"version":3}');
             return {
               files: 10,
-              functionPath: join('functions', 'api', 'search.func'),
+              functionPath: join('functions', '@ui', 'api', 'search.func'),
               outputDir: output,
             };
           },

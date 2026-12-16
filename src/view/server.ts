@@ -269,14 +269,17 @@ export async function createViewApp(
           return;
         }
         // These operations read the private project-wide index outside the view store.
-        if (url.pathname === '/api/section' || url.pathname === '/api/search') {
+        if (
+          url.pathname === '/@ui/api/section' ||
+          url.pathname === '/@ui/api/search'
+        ) {
           sendJson(res, 404, { error: 'Not available in shared UI' }, headOnly);
           return;
         }
         await store.ready();
       }
       const documentEdit =
-        method === 'PATCH' && url.pathname === '/api/document';
+        method === 'PATCH' && url.pathname === '/@ui/api/document';
       if (method !== 'GET' && !headOnly && !documentEdit) {
         res.setHeader('Allow', 'GET, HEAD');
         send(res, 405, 'text/plain; charset=utf-8', 'Method not allowed');
@@ -316,17 +319,17 @@ export async function createViewApp(
         return;
       }
 
-      if (url.pathname === '/api/index') {
+      if (url.pathname === '/@ui/api/index') {
         sendJson(res, 200, { ...store.getIndex(), logoText }, headOnly);
         return;
       }
 
-      if (url.pathname === '/api/graph') {
+      if (url.pathname === '/@ui/api/graph') {
         sendJson(res, 200, store.getGraph(), headOnly);
         return;
       }
 
-      if (url.pathname === '/api/events') {
+      if (url.pathname === '/@ui/api/events') {
         res.statusCode = 200;
         res.setHeader('Content-Type', 'text/event-stream; charset=utf-8');
         res.setHeader('Cache-Control', 'no-cache');
@@ -344,7 +347,7 @@ export async function createViewApp(
         return;
       }
 
-      if (url.pathname === '/api/document') {
+      if (url.pathname === '/@ui/api/document') {
         const path = url.searchParams.get('path') ?? '';
         if (documentEdit) {
           let body: unknown;
@@ -431,7 +434,7 @@ export async function createViewApp(
         return;
       }
 
-      if (url.pathname === '/api/document-source') {
+      if (url.pathname === '/@ui/api/document-source') {
         const path = url.searchParams.get('path') ?? '';
         try {
           sendJson(res, 200, await store.getDocumentSource(path), headOnly);
@@ -447,7 +450,7 @@ export async function createViewApp(
         return;
       }
 
-      if (url.pathname === '/api/search') {
+      if (url.pathname === '/@ui/api/search') {
         const query = (url.searchParams.get('query') ?? '').trim();
         if (query.length > 500) {
           sendJson(
@@ -462,7 +465,7 @@ export async function createViewApp(
         return;
       }
 
-      if (url.pathname === '/api/section') {
+      if (url.pathname === '/@ui/api/section') {
         const query = (url.searchParams.get('query') ?? '').trim();
         if (!query) {
           sendJson(
@@ -505,7 +508,7 @@ export async function createViewApp(
         return;
       }
 
-      if (url.pathname === '/api/source') {
+      if (url.pathname === '/@ui/api/source') {
         const path = url.searchParams.get('path') ?? '';
         const symbol = url.searchParams.get('symbol') ?? '';
         const from = url.searchParams.get('from') ?? '';
@@ -538,7 +541,7 @@ export async function createViewApp(
         return;
       }
 
-      if (url.pathname === '/api/external') {
+      if (url.pathname === '/@ui/api/external') {
         const target = url.searchParams.get('target') ?? '';
         try {
           sendJson(res, 200, await store.getExternal(target), headOnly);
@@ -554,7 +557,7 @@ export async function createViewApp(
         return;
       }
 
-      if (url.pathname.startsWith('/assets/')) {
+      if (url.pathname.startsWith('/@ui/assets/')) {
         const path = clientPath(clientDir, url.pathname);
         if (!path) {
           send(res, 404, 'text/plain; charset=utf-8', 'Not found', headOnly);
@@ -605,13 +608,13 @@ export async function createViewApp(
       }
 
       if (
-        url.pathname === '/search' ||
-        url.pathname === '/graph' ||
+        url.pathname === '/@ui/search' ||
+        url.pathname === '/@ui/graph' ||
         (markdownPath !== null &&
           (markdownPath.startsWith('@/') ||
             index.files.includes(markdownPath))) ||
-        url.pathname.startsWith('/code/') ||
-        url.pathname.startsWith('/external/')
+        url.pathname.startsWith('/@ui/code/') ||
+        url.pathname.startsWith('/@ui/external/')
       ) {
         await sendClientShell(
           res,

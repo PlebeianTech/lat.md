@@ -92,7 +92,7 @@ const readNothing: SessionSource['read'] = async (_path, checkpoint) => ({
 });
 
 const PAGE =
-  '<!doctype html><html><head><script src="./assets/usage.js"></script></head><body>usage</body></html>';
+  '<!doctype html><html><head><script src="./@ui/assets/usage.js"></script></head><body>usage</body></html>';
 
 let root: string;
 let server: ViewServer;
@@ -762,7 +762,7 @@ describe('usage live server', () => {
     for (const path of ['/_usage', '/_usage/', '/_usage/sessions/x']) {
       const { status, body } = await getText(path);
       expect(status).toBe(200);
-      expect(body).toContain('src="/assets/usage.js"');
+      expect(body).toContain('src="/@ui/assets/usage.js"');
     }
     expect((await getText('/_usagely')).status).toBe(404);
     rmSync(join(root, 'client', 'usage.html'));

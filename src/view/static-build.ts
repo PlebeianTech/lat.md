@@ -137,19 +137,19 @@ export function staticViewUrl(
     }
     return `${basePath}${route}${suffix}`;
   }
-  if (url.pathname.startsWith('/resources/')) {
+  if (url.pathname.startsWith('/@ui/resources/')) {
     const route = url.pathname.slice(1);
     return `${basePath}${route}${url.search}${url.hash}`;
   }
-  for (const prefix of ['/code/', '/external/'] as const) {
+  for (const prefix of ['/@ui/code/', '/@ui/external/'] as const) {
     if (!url.pathname.startsWith(prefix)) continue;
     const route = url.pathname.slice(1).replace(/\/+$/, '');
     return `${basePath}${route}/${url.search}${url.hash}`;
   }
-  if (url.pathname === '/graph') {
-    return `${basePath}graph/${url.search}${url.hash}`;
+  if (url.pathname === '/@ui/graph') {
+    return `${basePath}@ui/graph/${url.search}${url.hash}`;
   }
-  if (url.pathname === '/' || url.pathname === '/search') {
+  if (url.pathname === '/' || url.pathname === '/@ui/search') {
     return `${basePath}${url.pathname.slice(1)}${url.search}${url.hash}`;
   }
   return value;
@@ -174,7 +174,7 @@ function rewriteHtmlLink(
     const externalAt = sourcePath.indexOf(':');
     const currentRoute =
       externalAt > 0 && !documentPaths.has(sourcePath)
-        ? `/external/${encodeURIComponent(sourcePath.slice(0, externalAt))}/${sourcePath
+        ? `/@ui/external/${encodeURIComponent(sourcePath.slice(0, externalAt))}/${sourcePath
             .slice(externalAt + 1)
             .split('/')
             .map(encodeURIComponent)
@@ -188,7 +188,7 @@ function rewriteHtmlLink(
     return value;
   }
   const documentPath = documentPathFromUrl(resolved);
-  if (resolved.pathname.startsWith('/external/')) {
+  if (resolved.pathname.startsWith('/@ui/external/')) {
     return staticViewUrl(
       `${resolved.pathname}${resolved.search}${resolved.hash}`,
       basePath,
@@ -379,13 +379,16 @@ function sourceRequest(value: string): ViewStaticSourceRequest | null {
   } catch {
     return null;
   }
-  if (url.origin !== 'http://lat.local' || !url.pathname.startsWith('/code/'))
+  if (
+    url.origin !== 'http://lat.local' ||
+    !url.pathname.startsWith('/@ui/code/')
+  )
     return null;
   let path: string;
   let symbol: string;
   try {
     path = url.pathname
-      .slice('/code/'.length)
+      .slice('/@ui/code/'.length)
       .split('/')
       .map(decodeURIComponent)
       .join('/');
@@ -423,12 +426,12 @@ function externalRequest(
   }
   if (
     url.origin !== 'http://lat.local' ||
-    !url.pathname.startsWith('/external/')
+    !url.pathname.startsWith('/@ui/external/')
   )
     return null;
   try {
     const parts = url.pathname
-      .slice('/external/'.length)
+      .slice('/@ui/external/'.length)
       .split('/')
       .map(decodeURIComponent);
     const handle = parts.shift() ?? '';
@@ -461,7 +464,7 @@ function externalRequestsFromDocument(
     if (externalBase && !value.startsWith('#')) {
       try {
         const colon = externalBase.indexOf(':');
-        const base = `/external/${encodeURIComponent(externalBase.slice(0, colon))}/${externalBase
+        const base = `/@ui/external/${encodeURIComponent(externalBase.slice(0, colon))}/${externalBase
           .slice(colon + 1)
           .split('/')
           .map(encodeURIComponent)
@@ -562,7 +565,7 @@ function dataFile(kind: ViewStaticDataKind, content: string): string {
     .update(content)
     .digest('hex')
     .slice(0, 20);
-  return `data/${kind}/${digest}.json`;
+  return `@ui/data/${kind}/${digest}.json`;
 }
 
 async function writeJson(path: string, value: unknown): Promise<void> {
@@ -698,7 +701,7 @@ function bootstrapShell(
     : `${data}\n${shell}`;
 }
 
-const REDIRECT_SCRIPT_PATH = 'data/redirect.js';
+const REDIRECT_SCRIPT_PATH = '@ui/data/redirect.js';
 const REDIRECT_SCRIPT = `const meta = document.querySelector('meta[name="lat-redirect"]');
 if (meta) {
   try {
@@ -953,7 +956,13 @@ export async function buildStaticView(
         await mkdir(dirname(rawPath), { recursive: true });
         await writeFile(rawPath, source.content);
       }
-      const route = path.startsWith('@/') ? path : path.slice(0, -'.md'.length);
+      const route = path.startsWith('@/')
+        ? documentUrl(path)
+            .slice(1)
+            .split('/')
+            .map(decodeURIComponent)
+            .join('/')
+        : path.slice(0, -'.md'.length);
       documentBootstraps.set(route, {
         request: viewStaticDocumentRequest(path),
         document: rewritten,
@@ -969,7 +978,11 @@ export async function buildStaticView(
           `Could not export document resource ${path}: ${(error as Error).message}`,
         );
       }
-      const outputPath = publicationOutputPath(payloadDir, 'resources', path);
+      const outputPath = publicationOutputPath(
+        payloadDir,
+        '@ui/resources',
+        path,
+      );
       await mkdir(dirname(outputPath), { recursive: true });
       await writeFile(outputPath, content);
     }
@@ -1018,7 +1031,7 @@ export async function buildStaticView(
         manifest.externals[target] = { kind: 'markdown', document: dataPath };
         const colon = external.document.path.indexOf(':');
         externalRoutes.add(
-          `external/${external.document.path.slice(0, colon)}/${external.document.path.slice(colon + 1)}`,
+          `@ui/external/${external.document.path.slice(0, colon)}/${external.document.path.slice(colon + 1)}`,
         );
         continue;
       }
@@ -1061,10 +1074,10 @@ export async function buildStaticView(
       };
       const colon = path.indexOf(':');
       externalRoutes.add(
-        `external/${path.slice(0, colon)}/${path.slice(colon + 1)}`,
+        `@ui/external/${path.slice(0, colon)}/${path.slice(colon + 1)}`,
       );
     }
-    await writeJson(join(payloadDir, 'data/manifest.json'), manifest);
+    await writeJson(join(payloadDir, '@ui/data/manifest.json'), manifest);
     const entryRoute = index.entry.slice(0, -'.md'.length);
     const entryBootstrap = documentBootstraps.get(entryRoute);
     if (!entryBootstrap) {
@@ -1082,18 +1095,18 @@ export async function buildStaticView(
     }
     const genericShell = bootstrapShell(shell, manifest);
     for (const path of sourceFiles.keys()) {
-      await writeRouteShell(payloadDir, `code/${path}`, genericShell);
+      await writeRouteShell(payloadDir, `@ui/code/${path}`, genericShell);
     }
     for (const route of externalRoutes) {
       await writeRouteShell(payloadDir, route, genericShell);
     }
     await writeRouteShell(
       payloadDir,
-      'graph',
-      bootstrapShell(shell, manifest, { '/api/graph': rewrittenGraph }),
+      '@ui/graph',
+      bootstrapShell(shell, manifest, { '/@ui/api/graph': rewrittenGraph }),
     );
     if (options.searchApi) {
-      await writeRouteShell(payloadDir, 'search', genericShell);
+      await writeRouteShell(payloadDir, '@ui/search', genericShell);
     }
     const redirectScriptPath = join(payloadDir, REDIRECT_SCRIPT_PATH);
     await mkdir(dirname(redirectScriptPath), { recursive: true });

@@ -31,7 +31,8 @@ import type { ViewDocumentTree } from './protocol.js';
 export type WikiLinkContext = { line: number };
 
 export type WikiLinkResolution = {
-  href: string;
+  /** `null` marks a valid target the UI has no view for. */
+  href: string | null;
   referenceCount: number;
 };
 
@@ -192,6 +193,7 @@ const sanitizeSchema: SanitizeSchema = {
         'wiki-link-context',
         'wiki-link-leaf',
         'wiki-link-ref-count',
+        'wiki-link-unavailable',
         ...CODE_LINK_CLASSES.slice(2),
         /^hljs-./,
         ERROR_CLASS,
@@ -649,11 +651,29 @@ export async function renderMarkdown(
     const markedProperties = node.data?.hProperties as
       | Record<string, unknown>
       | undefined;
-    if (resolution) {
+    if (resolution && resolution.href === null) {
+      const classes = Array.isArray(markedProperties?.className)
+        ? markedProperties.className.map(String)
+        : [];
+      parent.children[index] = {
+        type: 'emphasis',
+        data: {
+          hName: 'span',
+          hProperties: {
+            ...markedProperties,
+            className: ['wiki-link-unavailable', ...classes],
+            title: 'Lat UI cannot open this path',
+          },
+        },
+        children: wikiLinkContent(node).children,
+      } as RootContent;
+      return;
+    }
+    if (resolution?.href) {
       const { href, referenceCount } = resolution;
       const content = wikiLinkContent(node);
       const language =
-        href.startsWith('/code/') || href.startsWith('/external/')
+        href.startsWith('/@ui/code/') || href.startsWith('/@ui/external/')
           ? codeLanguage(node.value)
           : null;
       const classes = content.segmented ? ['wiki-link-segmented'] : [];

@@ -84,6 +84,10 @@
       "types": "./dist/document-formats.d.ts",
       "import": "./dist/document-formats.js"
     },
+    "./document-route": {
+      "types": "./dist/document-route.d.ts",
+      "import": "./dist/document-route.js"
+    },
     "./document-tree": {
       "types": "./dist/document-tree.d.ts",
       "import": "./dist/document-tree.js"

@@ -96,7 +96,7 @@ When the project root is a subdirectory of the git repository, the head is read 
 
 ## The dashboard page is served at any depth
 
-`/_usage` and `/_usage/sessions/x` answer with `usage.html` from the client directory, its asset URLs rewritten to the root, so the page loads from any depth. A missing page answers 404.
+`/_usage` and `/_usage/sessions/x` answer with `usage.html` from the client directory, its asset URLs rooted at `/@ui/assets/`, so the page loads from any depth. A missing page answers 404.
 
 ## A static export leaves the dashboard page out
 

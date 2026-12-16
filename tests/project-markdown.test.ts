@@ -84,13 +84,17 @@ async function fixture() {
 it('keeps project and vault identities separate in live and static documents', async () => {
   const { root, latDir, clientDir, ctx } = await fixture();
   expect(rewriteLocalFileLink('../README.md#installation', 'lat.md')).toBe(
-    '/@/README.md#installation',
+    '/@ui/preview/README.md#installation',
   );
   expect(
     rewriteLocalFileLink('../../guide/my%20guide.md#details', 'nested/page.md'),
-  ).toBe('/@/guide/my%20guide.md#details');
-  expect(documentPath('/@/guide/my%20guide.md')).toBe('@/guide/my guide.md');
-  expect(documentUrl('@/guide/my guide.md')).toBe('/@/guide/my%20guide.md');
+  ).toBe('/@ui/preview/guide/my%20guide.md#details');
+  expect(documentPath('/@ui/preview/guide/my%20guide.md')).toBe(
+    '@/guide/my guide.md',
+  );
+  expect(documentUrl('@/guide/my guide.md')).toBe(
+    '/@ui/preview/guide/my%20guide.md',
+  );
   const store = await createViewStore(latDir, root, {
     watch: false,
     git: false,
@@ -99,13 +103,13 @@ it('keeps project and vault identities separate in live and static documents', a
     const preview = await store.getDocument('@/README.md');
     expect(documentTreeToHtml(preview.tree)).toContain('Project content');
     expect(documentTreeToHtml(preview.tree)).toContain(
-      '/@/guide/my%20guide.md#details',
+      '/@ui/preview/guide/my%20guide.md#details',
     );
     expect(documentTreeToHtml(preview.tree)).toContain(
-      '/resources/%40/guide/logo.svg',
+      '/@ui/resources/%40/guide/logo.svg',
     );
     expect(documentTreeToHtml(preview.tree)).toContain(
-      'src="/resources/%40/guide/html-logo.svg"',
+      'src="/@ui/resources/%40/guide/html-logo.svg"',
     );
     expect(documentTreeToHtml(preview.tree)).toContain('href="/lat"');
     expect(
@@ -126,14 +130,16 @@ it('keeps project and vault identities separate in live and static documents', a
     git: false,
   });
   try {
-    expect((await fetch(new URL('/@/README.md', server.url))).status).toBe(200);
+    expect(
+      (await fetch(new URL('/@ui/preview/README.md', server.url))).status,
+    ).toBe(200);
     const response = await fetch(
-      new URL('/api/document?path=%40%2FREADME.md', server.url),
+      new URL('/@ui/api/document?path=%40%2FREADME.md', server.url),
     );
     expect(response.status).toBe(200);
     expect(JSON.stringify(await response.json())).toContain('Project content');
     expect(
-      (await fetch(new URL('/resources/%40/guide/logo.svg', server.url)))
+      (await fetch(new URL('/@ui/resources/%40/guide/logo.svg', server.url)))
         .status,
     ).toBe(200);
   } finally {
@@ -144,7 +150,7 @@ it('keeps project and vault identities separate in live and static documents', a
     await buildStaticView(ctx, output, { clientDir, basePath });
     const payload = basePath === '/' ? output : join(output, 'docs');
     const manifest = JSON.parse(
-      await readFile(join(payload, 'data/manifest.json'), 'utf8'),
+      await readFile(join(payload, '@ui/data/manifest.json'), 'utf8'),
     );
     expect(Object.keys(manifest.documents).sort()).toEqual([
       '@/README.md',
@@ -156,16 +162,19 @@ it('keeps project and vault identities separate in live and static documents', a
       await readFile(join(payload, manifest.documents['@/README.md']), 'utf8'),
     );
     expect(documentTreeToHtml(preview.tree)).toContain(
-      basePath + '@/guide/my%20guide.md#details',
+      basePath + '@ui/preview/guide/my%20guide.md#details',
     );
     expect(
-      await readFile(join(payload, '@/README.md/index.html'), 'utf8'),
+      await readFile(join(payload, '@ui/preview/README.md/index.html'), 'utf8'),
     ).toContain('Project content');
     expect(
-      await readFile(join(payload, 'resources/@/guide/logo.svg'), 'utf8'),
+      await readFile(join(payload, '@ui/resources/@/guide/logo.svg'), 'utf8'),
     ).toContain('<svg');
     expect(
-      await readFile(join(payload, 'resources/@/guide/html-logo.svg'), 'utf8'),
+      await readFile(
+        join(payload, '@ui/resources/@/guide/html-logo.svg'),
+        'utf8',
+      ),
     ).toContain('<svg');
     const app = express();
     app.use(express.static(output));
@@ -173,7 +182,7 @@ it('keeps project and vault identities separate in live and static documents', a
     await new Promise<void>((resolve) => host.listen(0, '127.0.0.1', resolve));
     try {
       const origin = 'http://127.0.0.1:' + (host.address() as AddressInfo).port;
-      const response = await fetch(origin + basePath + '@/README.md');
+      const response = await fetch(origin + basePath + '@ui/preview/README.md');
       expect(response.status).toBe(200);
       expect(response.headers.get('content-type')).toContain('text/html');
       expect(await response.text()).toContain('Project content');
@@ -222,4 +231,85 @@ it('reserves @ and enforces project and publication boundaries for previews', as
   await expect(
     buildStaticView(ctx, join(root, 'private-output'), { clientDir }),
   ).rejects.toThrow('excluded from publication');
+});
+
+// @lat: [[view/specs#Opens repository path wiki links]]
+it('links repository path wiki links to the view that can open them', async () => {
+  const { root, latDir, ctx, clientDir } = await fixture();
+  await mkdir(join(latDir, 'topic'));
+  await mkdir(join(root, 'src'));
+  await writeFile(join(latDir, 'topic/topic.md'), '# Topic\n\nIndex.\n');
+  await writeFile(join(root, 'config.json'), '{"ok": true}\n');
+  await writeFile(join(root, 'CHANGELOG'), 'Initial release.\n');
+  await writeFile(join(root, 'src/notes file.txt'), 'Notes.\n');
+  await writeFile(join(root, 'blob.bin'), Buffer.from([0, 1, 2, 3]));
+  await writeFile(
+    join(latDir, 'lat.md'),
+    [
+      '# Home',
+      '',
+      'Links.',
+      '',
+      '- [[guide/my guide.md|project guide]]',
+      '- [[guide/my guide.md]]',
+      '- [[config.json|run config]]',
+      '- [[CHANGELOG]]',
+      '- [[src/notes file.txt]]',
+      '- [[lat.md/topic]]',
+      '- [[lat.md/README.md]]',
+      '- [[src|sources]]',
+      '- [[blob.bin]]',
+      '- [[missing.json]]',
+      '- [[config.json#key]]',
+      '',
+    ].join('\n'),
+  );
+
+  const store = await createViewStore(latDir, root, {
+    watch: false,
+    git: false,
+  });
+  try {
+    const html = documentTreeToHtml((await store.getDocument('lat.md')).tree);
+    expect(html).toContain(
+      '<a href="/@ui/preview/guide/my%20guide.md">project guide</a>',
+    );
+    expect(html).toContain(
+      '<a href="/@ui/preview/guide/my%20guide.md">guide/my guide.md</a>',
+    );
+    expect(html).toMatch(
+      /<a href="\/@ui\/code\/config\.json\?from=[^"]+"[^>]*>run config<\/a>/,
+    );
+    expect(html).toMatch(/<a href="\/@ui\/code\/CHANGELOG\?from=[^"]+"/);
+    expect(html).toMatch(
+      /<a href="\/@ui\/code\/src\/notes%20file\.txt\?from=[^"]+"/,
+    );
+    expect(html).toContain('<a href="/topic/topic">lat.md/topic</a>');
+    expect(html).toContain('<a href="/README"');
+    // Valid targets without a view keep their label but no destination.
+    for (const label of ['sources', 'blob.bin']) {
+      expect(html).toContain(
+        `<span class="wiki-link-unavailable" title="Lat UI cannot open this path">${label}</span>`,
+      );
+    }
+    // Broken targets stay visible as authored wiki syntax.
+    expect(html).toContain('[[missing.json]]');
+    expect(html).toContain('[[config.json#key]]');
+
+    expect((await store.getSource('config.json', '')).content).toContain('ok');
+  } finally {
+    await store.close();
+  }
+
+  const output = join(root, 'site');
+  await buildStaticView(ctx, output, { clientDir });
+  for (const shell of [
+    '@ui/preview/guide/my guide.md/index.html',
+    '@ui/code/config.json/index.html',
+    '@ui/code/src/notes file.txt/index.html',
+  ]) {
+    await expect(readFile(join(output, shell), 'utf8')).resolves.toContain(
+      'Shell',
+    );
+  }
 });

@@ -14,16 +14,26 @@ import {
   resolveRef,
 } from '@plebeiantech/lat.md-core/lattice';
 import { formatSectionPreview } from '@plebeiantech/lat.md-core/format';
-import { plainStyler, type CmdContext } from '@plebeiantech/lat.md-core/context';
+import {
+  plainStyler,
+  type CmdContext,
+} from '@plebeiantech/lat.md-core/context';
 import {
   checkMd,
   checkCodeRefs,
+  checkDocumentRoutes,
   checkIndex,
   checkSections,
 } from '@plebeiantech/lat.md-core/cli/check';
-import { discoverSourceFiles, scanCodeRefs } from '@plebeiantech/lat.md-core/code-refs';
+import {
+  discoverSourceFiles,
+  scanCodeRefs,
+} from '@plebeiantech/lat.md-core/code-refs';
 import { findRefs } from '@plebeiantech/lat.md-core/cli/refs';
-import { getSection, formatSectionOutput } from '@plebeiantech/lat.md-core/cli/section';
+import {
+  getSection,
+  formatSectionOutput,
+} from '@plebeiantech/lat.md-core/cli/section';
 
 // eslint-disable-next-line no-control-regex
 const stripAnsi = (s: string) => s.replace(/\x1b\[[0-9;]*m/g, '');
@@ -2182,6 +2192,28 @@ describe('error-long-body', () => {
       (e) => e.target === 'lat.md/notes#Notes#With Links',
     );
     expect(linkSection).toBeUndefined();
+  });
+});
+
+// --- documents shadowing UI routes ---
+
+describe('error-reserved-route', () => {
+  // @lat: [[check-index#Detects documents the UI cannot route]]
+  it('fails the check for a document inside the reserved UI namespace', async () => {
+    const errors = await checkDocumentRoutes(latDir('error-reserved-route'));
+    expect(errors).toHaveLength(1);
+    expect(errors[0].message).toContain('me@home.md');
+
+    for (const args of [['check'], ['check', 'index']]) {
+      const result = runCli('error-reserved-route', args);
+      expect(result.exitCode).toBe(1);
+      expect(result.stdout + result.stderr).toContain('me@home.md');
+      expect(result.stdout + result.stderr).not.toContain('search.md');
+    }
+    expect(
+      runCli('error-reserved-route', ['check', 'index', '--', 'lat.md'])
+        .exitCode,
+    ).toBe(0);
   });
 });
 

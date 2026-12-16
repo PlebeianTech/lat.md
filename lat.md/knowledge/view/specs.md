@@ -11,7 +11,7 @@ Functional specifications for the local browser, deployable builds, client navig
 
 The loopback server exposes the visible Markdown index and renders its entry at `/`. Other documents use their extensionless vault-relative paths, without a fixed prefix; missing routes return 404.
 
-The live shell identifies its entry without enabling static mode. Reserved UI namespaces and generated-file collisions are rejected rather than silently shadowing documents.
+The live shell identifies its entry without enabling static mode. Paths in the reserved `@` UI namespace and generated-file collisions are rejected rather than silently shadowing documents.
 
 Requesting the same route with `.md` returns the exact known vault file as `text/markdown`; missing or escaping paths remain unavailable. `HEAD` returns the same source headers without a body.
 
@@ -21,7 +21,7 @@ By default the header renders the compact, solid-cell Lat wordmark bundled in [[
 
 The browser shell keeps a default-self Content Security Policy while allowing OpenFreeMap tiles, GitHub-hosted images, Shields badges, and data-backed renderer fonts.
 
-The server anchors Vite's relative entry assets at `/assets/`, so every live document, source, search, and graph route loads the same production shell.
+The server anchors Vite's relative entry assets at `/@ui/assets/`, so every live document, source, search, and graph route loads the same production shell.
 
 ## Builds a static deployment
 
@@ -55,7 +55,7 @@ Any existing output path is rejected before snapshot work begins, including an e
 
 Live, static, and server UIs render the entry at the mount root and other documents at extensionless vault-relative paths. Only an explicit build base adds a prefix; real `docs/` folders remain ordinary content.
 
-Root and nested builds preserve encoded filenames, relative links, fragments, raw Markdown, and assets. Reserved UI routes and file/directory collisions fail explicitly, with no legacy document aliases.
+Root and nested builds preserve encoded filenames, relative links, fragments, raw Markdown, and assets. UI routes stay under `/@ui/`, so documents named like UI pages remain routable; `@` paths and file/directory collisions fail explicitly, with no legacy document aliases.
 
 ## Builds a portable server deployment
 
@@ -229,7 +229,7 @@ Node positions remain fixed during pointer dragging; only the camera pans. Hover
 
 Graph uses a cached projection and a deterministic layout without force simulation or settling animation.
 
-Graph search debounces through the embedding-backed `/api/search` service used by `lat search`. Matching sections filter to their owning documents and adjacent code nodes without rendering a result popup. Their radii normalize by hit score; clearing search restores backlink sizing.
+Graph search debounces through the embedding-backed `/@ui/api/search` service used by `lat search`. Matching sections filter to their owning documents and adjacent code nodes without rendering a result popup. Their radii normalize by hit score; clearing search restores backlink sizing.
 
 ## Searches sections with embeddings
 
@@ -286,6 +286,12 @@ Code links show a language badge bound to the label's first word so it cannot wr
 Every resolved wiki link shows the total number of distinct reference locations for its canonical target. The current paragraph counts once, duplicate links in one paragraph do not inflate the total, and section totals include `@lat:` code references.
 
 Source-symbol totals cover the exact symbol, while file-only source totals include references to any symbol in that file. Totals below two, unresolved links, and ambiguous links show no count.
+
+## Opens repository path wiki links
+
+Fragment-less wiki links to project files open the view that can show them: previews for Markdown outside the vault, the code viewer for other text, and the index document for a vault directory.
+
+Static exports emit the same preview and source routes. Directories and binary files, which validate but have no view, keep their label without a destination; broken targets remain authored wiki syntax with a diagnostic.
 
 ## Serves source definitions securely
 
