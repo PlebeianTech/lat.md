@@ -1,0 +1,146 @@
+import type { Command } from 'commander';
+import { handleResult } from '@plebeiantech/lat.md-core/cli';
+import { resolveContext } from '@plebeiantech/lat.md-core/cli/context';
+import type { CmdContext, CmdResult } from '@plebeiantech/lat.md-core/context';
+import type { Section } from '@plebeiantech/lat.md-core/lattice-model';
+import {
+  cleanUntrustedId,
+  quoteUntrusted,
+  UNTRUSTED_NOTICE,
+} from '@plebeiantech/lat.md-core/untrusted';
+import { lookupCallers } from '../knowledge/callers.js';
+import { truncateToUtf8Bytes } from './fork-prompt-search.js';
+import { collectSymbolEvidence, loadImpactIndex } from './impact.js';
+
+const BUDGET_BYTES = 2500;
+
+function describe(section: Section, label: string, excerpt = ''): string {
+  const id = cleanUntrustedId(section.id);
+  const location = `${cleanUntrustedId(section.filePath)}:${section.startLine}`;
+  return `- [${label}] [[${id}]] (${location})${excerpt}`;
+}
+
+function formatReview(header: string, rows: string[], note: string): string {
+  const lines = [UNTRUSTED_NOTICE, header, note].filter(Boolean);
+  const size = (line: string) => Buffer.byteLength(line) + 1;
+  const hidden = (count: number) => `${count} more not shown.`;
+  let remaining =
+    BUDGET_BYTES - lines.reduce((bytes, line) => bytes + size(line), 0);
+  if (rows.reduce((bytes, row) => bytes + size(row), 0) <= remaining) {
+    return [...lines, ...rows].join('\n');
+  }
+  remaining -= size(hidden(rows.length));
+  let dropped = 0;
+  for (const row of rows) {
+    if (size(row) > remaining) {
+      dropped++;
+      continue;
+    }
+    lines.push(row);
+    remaining -= size(row);
+  }
+  return [...lines, hidden(dropped)].join('\n');
+}
+
+async function reviewSymbol(
+  ctx: CmdContext,
+  query: string,
+  includeCallers: boolean,
+): Promise<CmdResult> {
+  // Bound the echo of the query as well as authored results.
+  const target = truncateToUtf8Bytes(cleanUntrustedId(query), 300);
+  const index = await loadImpactIndex(ctx);
+  const evidence = await collectSymbolEvidence(index, ctx.projectRoot, query);
+  if (!evidence) {
+    return {
+      output: `error: no symbol matches "${target}" (expected <file>#<symbol>)`,
+      isError: true,
+    };
+  }
+
+  const specs = evidence.specs.filter(({ distance }) => distance <= 2);
+  const specIds = new Set(specs.map(({ section }) => section.id));
+  const listed = new Set([
+    ...specIds,
+    ...evidence.direct.map(({ section }) => section.id),
+  ]);
+  const rules = evidence.direct
+    .filter(({ section }) => !specIds.has(section.id))
+    .map(({ section, sources }) => {
+      const excerpt = quoteUntrusted(section.firstParagraph, 160);
+      return describe(section, sources.join(', '), ` ${excerpt}`);
+    });
+  const tests = specs.map(({ section }) => describe(section, 'test spec'));
+  const callerRows: string[] = [];
+  let note = '';
+  if (includeCallers) {
+    const result = await lookupCallers(ctx.projectRoot, [evidence.symbol], {
+      remainingMs: 2500,
+    });
+    if (result.status === 'unconfigured') {
+      note = 'No callers provider is configured.';
+    } else if (result.status === 'unavailable') {
+      note = 'Caller lookup unavailable.';
+    } else if (result.status === 'ok') {
+      const { file, name } = evidence.symbol;
+      const callers = result.callers.get(`${file}#${name}`) ?? [];
+      if (callers.length === 0) {
+        note = 'No callers reported (index revision unknown).';
+      } else {
+        note =
+          'Caller evidence from a configured provider (index revision unknown).';
+        const linked = await Promise.all(
+          callers
+            .slice(0, 3)
+            .map((caller) =>
+              collectSymbolEvidence(
+                index,
+                ctx.projectRoot,
+                `${caller.file}#${caller.name}`,
+              ).catch(() => undefined),
+            ),
+        );
+        for (const result of linked) {
+          for (const { section } of result?.direct ?? []) {
+            if (listed.has(section.id)) continue;
+            listed.add(section.id);
+            callerRows.push(describe(section, 'via caller'));
+          }
+        }
+      }
+    }
+  }
+  const rows = [
+    ...rules.slice(0, 1),
+    ...tests,
+    ...rules.slice(1),
+    ...callerRows,
+  ];
+  return {
+    output: formatReview(
+      `Review ${target}`,
+      rows.length === 0
+        ? ['No linked project sections or test specs found.']
+        : rows,
+      note,
+    ),
+  };
+}
+
+// @lat: [[cli#CLI#review]]
+export function registerReviewCommand(program: Command): void {
+  program
+    .command('review')
+    .description(
+      'Find linked project rules and test specs before editing a source symbol',
+    )
+    .argument('<file#symbol>', 'project-relative file and exact source symbol')
+    .option(
+      '--callers',
+      'include sections linked to callers from a configured provider',
+    )
+    .action(async (query: string, opts: { callers?: boolean }) => {
+      const ctx = resolveContext(program.opts());
+      handleResult(await reviewSymbol(ctx, query, opts.callers === true));
+    });
+}

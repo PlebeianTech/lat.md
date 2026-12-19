@@ -1,8 +1,9 @@
 import { readFile } from 'node:fs/promises';
-import { join, posix } from 'node:path';
+import { join } from 'node:path';
 import type { Command } from 'commander';
 import type { CmdContext, CmdResult } from '@plebeiantech/lat.md-core/context';
 import { toPosix } from '@plebeiantech/lat.md-core/path';
+import { normalizeRepositoryPath } from '@plebeiantech/lat.md-core/repository-path';
 import { handleResult } from '@plebeiantech/lat.md-core/cli';
 import { resolveContext } from '@plebeiantech/lat.md-core/cli/context';
 import { commandProjectAnalysis } from '@plebeiantech/lat.md-core/project-analysis';
@@ -401,24 +402,58 @@ export async function symbolRange(
 // block directly above it, point at. graph-export
 // keys a comment as code:<file>:<line> but a symbol link as code:<file>#<symbol>,
 // so the two never coincide and the join is the file and line range.
-function directSpecTargets(
+export async function collectSymbolEvidence(
   index: ImpactIndex,
-  file: string,
-  symbolNode: string,
-  range: { startLine: number; endLine: number },
-): string[] {
+  projectRoot: string,
+  query: string,
+) {
+  const [rawFile, ...symbolParts] = query.split('#');
+  const file = normalizeRepositoryPath(rawFile);
+  if (!file || symbolParts.length === 0) return undefined;
+
+  const range = await symbolRange(projectRoot, file, symbolParts);
+  if (!range) return undefined;
+
+  const name = symbolParts.join('#');
+  const symbolNode = `${CODE_NODE_PREFIX}${file}#${name}`;
+  const wikiNodes = new Set([symbolNode]);
+  for (const node of index.referrersByNode.keys()) {
+    if (!node.startsWith(CODE_NODE_PREFIX)) continue;
+    const [rawPath, ...parts] = node.slice(CODE_NODE_PREFIX.length).split('#');
+    if (parts.join('#') === name && normalizeRepositoryPath(rawPath) === file) {
+      wikiNodes.add(node);
+    }
+  }
+
+  const evidence = new Map<string, Set<string>>();
+  const add = (node: string, source: string) => {
+    const sources = evidence.get(node) ?? new Set();
+    sources.add(source);
+    evidence.set(node, sources);
+  };
+  for (const node of wikiNodes) {
+    for (const referrer of index.referrersByNode.get(node) ?? []) {
+      add(referrer, 'wiki link');
+    }
+  }
   const commentPrefix = `${CODE_NODE_PREFIX}${file}:`;
-  const linkedSections = index.referrersByNode.get(symbolNode) ?? [];
-  const commentedSections = index.edges
-    .filter((edge) => {
-      if (edge.type !== 'code-ref' || !edge.from.startsWith(commentPrefix)) {
-        return false;
-      }
-      const line = Number(edge.from.slice(commentPrefix.length));
-      return line >= range.startLine && line <= range.endLine;
-    })
-    .map((edge) => edge.to);
-  return [...linkedSections, ...commentedSections];
+  for (const edge of index.edges) {
+    if (edge.type !== 'code-ref' || !edge.from.startsWith(commentPrefix))
+      continue;
+    const line = Number(edge.from.slice(commentPrefix.length));
+    if (line >= range.startLine && line <= range.endLine) add(edge.to, '@lat');
+  }
+
+  const direct = [...evidence].flatMap(([node, sources]) => {
+    const section = sectionOfNode(index, node);
+    return section ? [{ section, sources: [...sources], distance: 1 }] : [];
+  });
+  const targets = [...evidence.keys()];
+  const seen = new Set([...wikiNodes, ...targets]);
+  const specs = [...direct, ...walkBackwards(index, seen, targets, 2)].filter(
+    ({ section }) => index.testSpecFiles.has(section.filePath),
+  );
+  return { symbol: { file, name }, direct, specs };
 }
 
 export async function reportSpecCoverage(
@@ -427,33 +462,14 @@ export async function reportSpecCoverage(
   query: string,
   opts: { depth: number; all?: boolean },
 ): Promise<CmdResult> {
-  const [rawFile, ...symbolParts] = query.split('#');
-  // Graph keys use the project-relative path, so `./src/x.ts` means `src/x.ts`.
-  const file = posix.normalize(toPosix(rawFile));
-  const symbolPath = symbolParts.join('#');
-  const range = await symbolRange(projectRoot, file, symbolParts);
-  if (range === undefined) {
+  const evidence = await collectSymbolEvidence(index, projectRoot, query);
+  if (!evidence) {
     return {
       output: `error: no symbol matches "${query}" (expected <file>#<symbol>)`,
       isError: true,
     };
   }
-
-  const symbolNode = `${CODE_NODE_PREFIX}${file}#${symbolPath}`;
-  const seen = new Set<string>([symbolNode]);
-  const direct: Reached[] = [];
-  const frontier: string[] = [];
-  for (const node of directSpecTargets(index, file, symbolNode, range)) {
-    if (seen.has(node)) continue;
-    seen.add(node);
-    frontier.push(node);
-    const section = sectionOfNode(index, node);
-    if (section !== undefined) direct.push({ section, distance: 1 });
-  }
-  const reached = [
-    ...direct,
-    ...walkBackwards(index, seen, frontier, 2),
-  ].filter((r) => index.testSpecFiles.has(r.section.filePath));
+  const reached = evidence.specs;
 
   if (reached.length === 0) {
     return { output: `No test spec covers ${query}.` };

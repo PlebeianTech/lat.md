@@ -41,40 +41,48 @@ function isCaller(value: unknown): value is Caller {
   );
 }
 
-/**
- * The callers of each symbol, keyed by `file#name`, from the first
- * configured store whose operations include 'callers'. Returns an empty Map
- * when there is no such store or on any error, and skips wrongly shaped
- * entries and callers whose file leaves the project.
- */
-export async function findCallers(
+type CallersLookup =
+  | { status: 'ok'; callers: Map<string, Caller[]> }
+  | { status: 'unconfigured' | 'unavailable' };
+
+export async function lookupCallers(
   projectRoot: string,
   symbols: CodeSymbol[],
   options: FindCallersOptions = {},
-): Promise<Map<string, Caller[]>> {
-  const callersByKey = new Map<string, Caller[]>();
+): Promise<CallersLookup> {
   const store = readExternalStoreConfigs().find((config) =>
     config.operations.includes('callers'),
   );
-  if (!store) return callersByKey;
+  if (!store) return { status: 'unconfigured' };
   const stdout = await runStoreCommand(
     store,
     { operation: 'callers', projectRoot, symbols, depth: options.depth ?? 1 },
     options.remainingMs,
   );
-  if (stdout === null) return callersByKey;
+  if (stdout === null) return { status: 'unavailable' };
   let parsed: unknown;
   try {
     parsed = JSON.parse(stdout);
   } catch {
-    return callersByKey;
+    return { status: 'unavailable' };
   }
-  if (!Array.isArray(parsed)) return callersByKey;
+  if (!Array.isArray(parsed)) return { status: 'unavailable' };
+  const callers = new Map<string, Caller[]>();
   for (const entry of parsed) {
     if (!isRecord(entry) || !isCodeSymbol(entry.symbol)) continue;
     if (!Array.isArray(entry.callers)) continue;
     const { file, name } = entry.symbol;
-    callersByKey.set(`${file}#${name}`, entry.callers.filter(isCaller));
+    callers.set(`${file}#${name}`, entry.callers.filter(isCaller));
   }
-  return callersByKey;
+  return { status: 'ok', callers };
+}
+
+/** Older consumers use a best-effort map and omit provider failures. */
+export async function findCallers(
+  projectRoot: string,
+  symbols: CodeSymbol[],
+  options: FindCallersOptions = {},
+): Promise<Map<string, Caller[]>> {
+  const result = await lookupCallers(projectRoot, symbols, options);
+  return result.status === 'ok' ? result.callers : new Map();
 }

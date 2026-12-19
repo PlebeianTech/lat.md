@@ -687,6 +687,16 @@ Honest limits: many sections have no inbound refs and most gain nothing past one
 
 Implementation: [[src/cli/impact.ts#impactCommand]]. Run `lat impact --help` for the options.
 
+## review
+
+`lat review <file>#<symbol>` lists the project rules and test specs linked to a source symbol before an edit. Each result includes the section ID and its location.
+
+The command recognizes symbol wiki links and `@lat:` comments in or directly above the symbol. It shows short rule excerpts and test-spec locations within two link hops. `lat section <id>` opens an entire section. The response fits within 2,500 UTF-8 bytes and counts results omitted for space.
+
+With `--callers`, the command asks the configured [[knowledge-federation#External stores#Callers|callers provider]] for the first three reported callers at one level. It labels sections linked through those callers and reports when the lookup is unavailable. The caller protocol carries no index revision, so the response labels that revision unknown.
+
+Implementation: [[src/cli/fork-review.ts#registerReviewCommand]].
+
 ## resolve
 
 Print the file and line that one wiki-link target opens, as one JSON object on stdout. Usage: `lat resolve <ref>`.
