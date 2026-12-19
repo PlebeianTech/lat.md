@@ -1,3 +1,4 @@
+import { CODEX_REVIEW_READ_MATCHER } from '../fork/read-review-advice.js';
 import { installGitHook, isGitWorktree } from './git-hook-install.js';
 import {
   EXPERIMENTS,
@@ -261,18 +262,15 @@ export function syncLatHooks(
       },
     ],
   });
-  // Claude Code also gets read-time advice about `@lat:` references.
-  if (agent === 'claude') {
-    settings.hooks.PostToolUse.push({
-      matcher: 'Read',
-      hooks: [
-        {
-          type: 'command',
-          command: latHookCommand(style, agent, 'PostToolUse'),
-        },
-      ],
-    });
-  }
+  settings.hooks.PostToolUse.push({
+    matcher: agent === 'claude' ? 'Read' : CODEX_REVIEW_READ_MATCHER,
+    hooks: [
+      {
+        type: 'command',
+        command: latHookCommand(style, agent, 'PostToolUse'),
+      },
+    ],
+  });
   writeProjectFile(
     root,
     settingsPath,

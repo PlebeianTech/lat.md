@@ -41,3 +41,7 @@ entries stay.
 
 A caller whose file is absolute or has a `..` segment is dropped. The other
 callers of the same symbol stay.
+
+## Caller status distinguishes unusable replies
+
+Review reports an unavailable lookup when a nonempty reply has no usable entry for the requested symbol. Existing callers-map consumers retain all well-shaped symbol entries.

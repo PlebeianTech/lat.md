@@ -9,7 +9,7 @@ import {
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { rmDirBestEffort } from '../util.js';
-import { findCallers } from '../../src/knowledge/callers.js';
+import { findCallers, lookupCallers } from '../../src/knowledge/callers.js';
 
 const providerScript = join(__dirname, '../fixtures/callers-provider.cjs');
 const dirsToClean: string[] = [];
@@ -70,6 +70,30 @@ const answer = (callers: unknown[]) => JSON.stringify([{ symbol, callers }]);
 const caller = { file: 'src/app.rb', name: 'App#run', line: 7 };
 
 describe('external callers lookup', () => {
+  // @lat: [[fork-external-callers#Caller status distinguishes unusable replies]]
+  it('distinguishes unusable replies from an empty lookup', async () => {
+    const unrelated = {
+      symbol: { file: 'other', name: 'run' },
+      callers: [caller],
+    };
+    for (const response of [
+      [null],
+      [unrelated],
+      [{ symbol, callers: [null] }],
+    ]) {
+      registerProvider(JSON.stringify(response));
+      expect((await lookupCallers('/tmp', [symbol])).status).toBe(
+        'unavailable',
+      );
+    }
+    registerProvider(JSON.stringify([unrelated]));
+    expect((await findCallers('/tmp', [symbol])).get('other#run')).toEqual([
+      caller,
+    ]);
+    registerProvider(answer([]));
+    expect((await lookupCallers('/tmp', [symbol])).status).toBe('ok');
+  });
+
   // @lat: [[fork-external-callers#Callers are keyed by file and name]]
   it('returns the provider callers keyed by file#name', async () => {
     registerProvider(answer([caller]));

@@ -35,9 +35,9 @@ Malformed JSON on stdin prints nothing and exits 0.
 
 `syncLatHooks` for Claude Code writes a PostToolUse entry with matcher `Read` after the unchanged `Edit|Write|MultiEdit` entry. Both run `lat hook claude PostToolUse`.
 
-## lat init for Codex is unchanged
+## lat init adds structured read advice for Codex
 
-`syncLatHooks` for Codex writes the same hooks file as before the Read entry existed: no `Read` matcher.
+The generated settings keep the prompt, write, and Stop hooks and add advice for structured reads.
 
 ## The plugin has a Read entry without the index fix
 

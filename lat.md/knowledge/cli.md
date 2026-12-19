@@ -507,7 +507,7 @@ Machine directives are excluded by that pragma pattern: shebangs, encoding and `
 
 For Claude Code, the hook also fires after a Read. It names the `@lat:` targets in the lines the agent read and tells the agent to run `lat section` and `lat refs` on them before it changes that code. It reads `tool_input.file_path`, `tool_input.offset` (the 1-based first line; absent or 0 when Read starts at the top) and `tool_input.limit`, plus `session_id`. It finds the project root with git from the read file's directory and advises each target once per session. It only advises: it always exits 0 and prints nothing on an error or when there is nothing to advise. Implementation: [[src/fork/read-ref-claude-hook.ts#claudeReadRefAdvice]], which builds its text with [[src/fork/read-ref-advice.ts#buildReadRefAdvice]].
 
-`lat init` installs this as a separate PostToolUse entry with matcher `Read`, for Claude Code only. The plugin's `hooks/hooks.json` has the same entry, without `check index --fix`. The plugin's `hooks/lat-guard.sh` defers to a project whose `.claude/settings.json` or `settings.local.json` contains `hook claude PostToolUse`. So in a project that ran `lat init` before this entry existed, the plugin's Read entry stays silent and the project gets no Read advice until `lat init` runs again.
+`lat init` installs this as a separate PostToolUse entry with matcher `Read` for Claude Code. The plugin's `hooks/hooks.json` has the same entry, without `check index --fix`. The plugin's `hooks/lat-guard.sh` defers to a project whose `.claude/settings.json` or `settings.local.json` contains `hook claude PostToolUse`. So in a project that ran `lat init` before this entry existed, the plugin's Read entry stays silent and the project gets no Read advice until `lat init` runs again.
 
 Measured on a file without references (10 runs, built CLI, `lat` on PATH), the Read hook took a median of 176 ms. The first, cold run took about 1.4 s.
 
@@ -691,9 +691,11 @@ Implementation: [[src/cli/impact.ts#impactCommand]]. Run `lat impact --help` for
 
 `lat review <file>#<symbol>` lists the project rules and test specs linked to a source symbol before an edit. Each result includes the section ID and its location.
 
-The command recognizes symbol wiki links and `@lat:` comments in or directly above the symbol. It shows short rule excerpts and test-spec locations within two link hops. `lat section <id>` opens an entire section. The response fits within 2,500 UTF-8 bytes and counts results omitted for space.
+The command recognizes symbol wiki links and `@lat:` comments in or directly above the symbol. It shows short rule excerpts and test-spec locations within two link hops. A wiki link in either direction connects a rule to a spec. `lat section <id>` opens an entire section. The response fits within 2,500 UTF-8 bytes and counts results omitted for space.
 
 With `--callers`, the command asks the configured [[knowledge-federation#External stores#Callers|callers provider]] for the first three reported callers at one level. It labels sections linked through those callers and reports when the lookup is unavailable. The caller protocol carries no index revision, so the response labels that revision unknown.
+
+The generated agent instructions also teach `lat review`. Claude Code, Codex, Antigravity, Gemini CLI, Pi, and OpenCode can suggest it after a structured file read identifies a single symbol. Advice appears once per symbol per session. Codex shell reads rely on the written guidance. The hint gives the command for agents to run on demand.
 
 Implementation: [[src/cli/fork-review.ts#registerReviewCommand]].
 

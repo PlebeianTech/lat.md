@@ -49,6 +49,16 @@ function run(args: string[], cwd?: string): string {
   });
 }
 
+function readAdvice(args: string[]): Promise<string> {
+  const { execFile } = require("child_process") as typeof import("child_process");
+  return new Promise((resolve) => {
+    execFile(LAT.command, [...LAT.args, ...args], {
+      encoding: "utf8",
+      timeout: 2000,
+    }, (error, stdout) => resolve(error ? "" : stdout));
+  });
+}
+
 function tryRun(args: string[]): string {
   try {
     return run(args);
@@ -265,6 +275,30 @@ export default function (pi: ExtensionAPI) {
 
   // Guard to prevent agent_end from firing twice per prompt (infinite loop)
   let agentEndFired = false;
+
+  pi.on("tool_result", async (event, ctx) => {
+    if (event.toolName !== "read" || event.isError) return;
+    try {
+      const { path, offset, limit } = event.input as {
+        path?: string;
+        offset?: number;
+        limit?: number;
+      };
+      if (!path) return;
+      const advice = await readAdvice(["read-review-advice", JSON.stringify({
+        filePath: path,
+        firstLine: offset,
+        lineCount: limit,
+        cwd: ctx.cwd,
+        sessionId: ctx.sessionManager.getSessionId(),
+      })]);
+      if (advice.trim()) {
+        return { content: [...event.content, { type: "text", text: advice.trim() }] };
+      }
+    } catch {
+      // Leave the original read result available when Lat cannot advise.
+    }
+  });
 
   pi.on("before_agent_start", async () => {
     agentEndFired = false;

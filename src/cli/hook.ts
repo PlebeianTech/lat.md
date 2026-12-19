@@ -46,6 +46,8 @@ import {
   isManualValidationOptOut,
 } from '../fork/antigravity-hook.js';
 import { claudeReadRefAdvice } from '../fork/read-ref-claude-hook.js';
+import { reviewAdviceForPostToolUse } from '../fork/read-review-advice.js';
+import { geminiReadHook } from '../fork/read-review-google.js';
 import { isRepeatedSyncReminder } from '../fork/stop-reminder-memory.js';
 import { stopSyncMessage } from '../fork/stop-sync-message.js';
 import { stopDiffBase } from '../fork/stop-diff-base.js';
@@ -263,18 +265,22 @@ async function handleUserPromptSubmit(): Promise<void> {
  * errors) is swallowed and simply produces no output — it must never fail
  * the edit that triggered it.
  */
-async function handlePostToolUse(): Promise<void> {
+async function handlePostToolUse(agent: 'claude' | 'codex'): Promise<void> {
   try {
     const raw = await readStdin();
     const input = JSON.parse(raw) as PostToolUseInput;
     const eventName = input.hook_event_name ?? 'PostToolUse';
     const toolName = input.tool_name ?? '';
-    if (toolName === 'Read') {
-      const advice = claudeReadRefAdvice(input);
+    if (!/^(Edit|Write|MultiEdit)$/.test(toolName)) {
+      const hint = await reviewAdviceForPostToolUse(input, agent);
+      const refs =
+        agent === 'claude' && toolName === 'Read'
+          ? claudeReadRefAdvice(input)
+          : null;
+      const advice = [refs, hint].filter(Boolean).join('\n\n');
       if (advice) outputPostToolUse(eventName, advice);
       return;
     }
-    if (!/^(Edit|Write|MultiEdit)$/.test(toolName)) return;
 
     const context = computeCommentReminder(input);
     if (context) outputPostToolUse(eventName, context);
@@ -666,7 +672,7 @@ export async function hookCmd(agent: string, event?: string): Promise<void> {
           await handlePreToolUse(readStdin);
           return;
         case 'PostToolUse':
-          await handlePostToolUse();
+          await handlePostToolUse('claude');
           return;
         default:
           console.error(
@@ -683,7 +689,7 @@ export async function hookCmd(agent: string, event?: string): Promise<void> {
           await handleStop();
           return;
         case 'PostToolUse':
-          await handlePostToolUse();
+          await handlePostToolUse('codex');
           return;
         default:
           console.error(
@@ -705,8 +711,15 @@ export async function hookCmd(agent: string, event?: string): Promise<void> {
           );
           process.exit(1);
       }
-    case 'antigravity':
     case 'gemini':
+      if (event === 'AfterTool') {
+        const output = await geminiReadHook(await readStdin());
+        process.stdout.write(JSON.stringify(output));
+        return;
+      }
+      await handleAntigravityHook(event ?? '');
+      return;
+    case 'antigravity':
       await handleAntigravityHook(event ?? '');
       return;
     default:

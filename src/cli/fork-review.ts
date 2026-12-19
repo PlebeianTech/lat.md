@@ -47,18 +47,21 @@ async function reviewSymbol(
   query: string,
   includeCallers: boolean,
 ): Promise<CmdResult> {
-  // Bound the echo of the query as well as authored results.
-  const target = truncateToUtf8Bytes(cleanUntrustedId(query), 300);
-  const index = await loadImpactIndex(ctx);
-  const evidence = await collectSymbolEvidence(index, ctx.projectRoot, query);
+  const index = await loadImpactIndex(ctx, { joinCommentSymbols: false });
+  const evidence = await collectSymbolEvidence(
+    index,
+    ctx.projectRoot,
+    query,
+    'review',
+  );
   if (!evidence) {
     return {
-      output: `error: no symbol matches "${target}" (expected <file>#<symbol>)`,
+      output: 'error: no matching symbol found (expected <file>#<symbol>)',
       isError: true,
     };
   }
 
-  const specs = evidence.specs.filter(({ distance }) => distance <= 2);
+  const { specs } = evidence;
   const specIds = new Set(specs.map(({ section }) => section.id));
   const listed = new Set([
     ...specIds,
@@ -97,6 +100,7 @@ async function reviewSymbol(
                 index,
                 ctx.projectRoot,
                 `${caller.file}#${caller.name}`,
+                'direct',
               ).catch(() => undefined),
             ),
         );
@@ -116,6 +120,7 @@ async function reviewSymbol(
     ...rules.slice(1),
     ...callerRows,
   ];
+  const target = truncateToUtf8Bytes(cleanUntrustedId(query), 300);
   return {
     output: formatReview(
       `Review ${target}`,

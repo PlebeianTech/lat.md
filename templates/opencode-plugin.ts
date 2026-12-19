@@ -136,6 +136,24 @@ export const LatPlugin: Plugin = async (ctx) => {
       }),
     },
 
+    "tool.execute.after": async (input, output) => {
+      if (input.tool !== "read" || typeof output.output !== "string" || !output.output) return
+      try {
+        const { filePath, offset, limit } = input.args ?? {}
+        if (typeof filePath !== "string") return
+        const advice = await query(["read-review-advice", JSON.stringify({
+          filePath,
+          firstLine: offset,
+          lineCount: limit,
+          cwd: ctx.directory,
+          sessionId: input.sessionID,
+        })], undefined, 2000)
+        if (advice.trim()) output.output += "\n\n" + advice.trim()
+      } catch {
+        // Leave the original read result available when Lat cannot advise.
+      }
+    },
+
     hooks: {
       // Convention, not automated here: a code comment that explains WHY
       // (a reason, trade-off, rejected alternative, or invariant) belongs in

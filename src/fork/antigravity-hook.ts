@@ -1,3 +1,4 @@
+import { antigravityReadHook } from './read-review-google.js';
 import { existsSync, openSync, readSync, closeSync, statSync } from 'node:fs';
 import { dirname, isAbsolute, resolve } from 'node:path';
 import {
@@ -437,10 +438,29 @@ export async function handleAntigravityPostToolUse(
   const output: Record<string, unknown> = {};
   try {
     const raw = rawInput ?? (await readStdin().catch(() => ''));
-    let input: { workspacePaths?: string[] } = {};
+    let input: {
+      workspacePaths?: string[];
+      toolCall?: { name?: string; args?: Record<string, unknown> };
+      cwd?: string;
+      result?: string;
+      error?: string;
+      conversationId?: string;
+    } = {};
     try {
       input = JSON.parse(raw);
     } catch {}
+
+    if (
+      input.toolCall?.name === 'read_file' ||
+      input.toolCall?.name === 'view_file'
+    ) {
+      const readOutput = await antigravityReadHook({
+        ...input,
+        toolCall: input.toolCall,
+      });
+      if (writeOutput) process.stdout.write(JSON.stringify(readOutput) + '\n');
+      return readOutput;
+    }
 
     const workspacePath =
       input.workspacePaths?.[0] ??

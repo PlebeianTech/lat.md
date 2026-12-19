@@ -349,9 +349,9 @@ export function alreadyReminded(
   filePath: string,
 ): {
   seen: boolean;
-  markAsSeen: () => void;
+  markAsSeen: () => boolean;
 } {
-  const noop = { seen: false, markAsSeen: () => {} };
+  const noop = { seen: false, markAsSeen: () => true };
   try {
     const dir = join(
       tmpdir(),
@@ -370,14 +370,15 @@ export function alreadyReminded(
       .update(`${sessionId}:${filePath}`)
       .digest('hex');
     const marker = join(dir, hash);
-    if (existsSync(marker)) return { seen: true, markAsSeen: () => {} };
+    if (existsSync(marker)) return { seen: true, markAsSeen: () => true };
     return {
       seen: false,
       markAsSeen: () => {
         try {
-          writeFileSync(marker, '');
-        } catch {
-          // best-effort — a missed marker just means the reminder repeats
+          writeFileSync(marker, '', { flag: 'wx' });
+          return true;
+        } catch (error) {
+          return (error as NodeJS.ErrnoException).code !== 'EEXIST';
         }
       },
     };

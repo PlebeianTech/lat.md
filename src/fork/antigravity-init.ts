@@ -76,6 +76,15 @@ export function antigravityHooksTemplate(
           },
         ],
       },
+      {
+        matcher: '^(?:read_file|view_file)$',
+        hooks: [
+          {
+            type: 'command',
+            command: `${latBin} hook antigravity PostToolUse`,
+          },
+        ],
+      },
     ],
   };
   if (includeStop) {
@@ -197,6 +206,41 @@ export async function syncUnselectedAntigravity(
   }
 }
 
+/** Gemini CLI has its own workspace config and AfterTool event. */
+function syncGeminiReadHook(root: string, latBin: string): void {
+  const file = '.gemini/settings.json';
+  const path = projectWritePath(root, join(root, file));
+  const raw = existsSync(path) ? readFileSync(path, 'utf-8') : null;
+  const settings = raw === null ? {} : parseAntigravityHooksJson(raw);
+  if (!settings) {
+    console.warn('  Could not read Gemini CLI settings. Existing file kept.');
+    return;
+  }
+  const hooks = settings.hooks ?? {};
+  if (typeof hooks !== 'object' || Array.isArray(hooks)) return;
+  const events = hooks as Record<string, unknown>;
+  const after = events.AfterTool ?? [];
+  if (!Array.isArray(after)) return;
+  events.AfterTool = after
+    .flatMap((entry) => {
+      if (!Array.isArray(entry?.hooks)) return [entry];
+      const kept = entry.hooks.filter(
+        (hook: { command?: unknown } | null) =>
+          typeof hook?.command !== 'string' ||
+          !/\bhook\s+gemini\s+AfterTool$/.test(hook.command),
+      );
+      if (kept.length === entry.hooks.length) return [entry];
+      return kept.length > 0 ? [{ ...entry, hooks: kept }] : [];
+    })
+    .concat({
+      matcher: '^read_file$',
+      hooks: [{ type: 'command', command: `${latBin} hook gemini AfterTool` }],
+    });
+  settings.hooks = hooks;
+  const updated = JSON.stringify(settings, null, 2) + '\n';
+  if (updated !== raw) writeProjectFile(root, join(root, file), updated);
+}
+
 export async function setupAntigravity(
   opts: SetupAntigravityOptions,
 ): Promise<void> {
@@ -309,6 +353,11 @@ export async function setupAntigravity(
     }
   } catch {}
 
+  try {
+    syncGeminiReadHook(root, latBin);
+  } catch {
+    console.warn('  Could not update Gemini CLI read advice settings.');
+  }
   ensureGitignored(root, '.gemini');
 
   const mcpPath = join(root, '.mcp.json');

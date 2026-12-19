@@ -9,7 +9,7 @@ Tests in [[tests/fork-review.test.ts]] cover the pre-edit lookup described in [[
 
 ## Reports distinct authored evidence and linked specs
 
-A rule tied to the symbol by both a wiki link and an adjacent `@lat:` comment appears once with both sources. A spec that links to the rule appears with its location.
+A rule tied to the symbol by both a wiki link and an adjacent `@lat:` comment appears once with both sources. Specs linked in either direction appear once with their locations.
 
 ## Looks up callers only on request
 
@@ -21,8 +21,22 @@ An empty provider response reports no callers. An invalid response reports that 
 
 ## Distinguishes invalid symbols from unlinked symbols
 
-An unknown symbol returns an error. A source symbol with no links returns a successful result with a message describing the gap.
+An unknown symbol exits with status 1 and prints a fixed diagnostic with the expected `<file>#<symbol>` syntax. A source symbol with no links returns a successful result with a message describing the gap.
 
 ## Bounds the output in UTF-8 bytes
 
 A project with enough multibyte excerpts to exceed the output budget still returns a complete spec location and an omitted-result count within the budget.
+
+## Bounds graph traversal
+
+Review stops expanding referrers at two hops. Caller evidence uses only direct links.
+
+The review index skips the repository-wide comment-to-symbol join. The default impact index includes it.
+
+## Hints after a focused source read
+
+A narrow read of one source symbol suggests the command once per session. A read spanning multiple symbols produces no review hint.
+
+## Translates structured reads from CLI hooks
+
+Claude, Codex, Antigravity, and Gemini CLI add advice in their native hook envelopes. Antigravity keeps the original read output. Codex shell calls produce no review advice.

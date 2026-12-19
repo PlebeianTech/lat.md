@@ -101,6 +101,10 @@ Initialization adds `.lat-build` to a Git project's root `.gitignore` while leav
 
 Pi and OpenCode callbacks pass quotes, newlines, shell substitutions, and spaces as literal CLI arguments without executing them. Command descriptors retain launcher flags and support each installation style.
 
+## Generated read hooks preserve the original tool result
+
+Both generated Pi and OpenCode workflows pass structured read arguments to Lat and append the advice to the original result.
+
 ## Generated tools report CLI failures
 
 Pi and OpenCode query tools reject with the CLI's own error output when a command fails, rather than an empty result that reads as no matches. A search killed by its timeout names the timeout and points to building the index from a shell.

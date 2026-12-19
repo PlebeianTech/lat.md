@@ -297,6 +297,30 @@ export default function (pi: ExtensionAPI) {
   // Guard to prevent agent_end from firing twice per prompt (infinite loop)
   let agentEndFired = false;
 
+  pi.on("tool_result", async (event, ctx) => {
+    if (event.toolName !== "read" || event.isError) return;
+    try {
+      const { path, offset, limit } = event.input as {
+        path?: string;
+        offset?: number;
+        limit?: number;
+      };
+      if (!path) return;
+      const advice = await query(["read-review-advice", JSON.stringify({
+        filePath: path,
+        firstLine: offset,
+        lineCount: limit,
+        cwd: ctx.cwd,
+        sessionId: ctx.sessionManager.getSessionId(),
+      })], undefined, 2000);
+      if (advice.trim()) {
+        return { content: [...event.content, { type: "text", text: advice.trim() }] };
+      }
+    } catch {
+      // Leave the original read result available when Lat cannot advise.
+    }
+  });
+
   pi.on("before_agent_start", async () => {
     agentEndFired = false;
 

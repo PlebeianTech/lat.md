@@ -169,8 +169,8 @@ describe('Read hook wiring', () => {
     ]);
   });
 
-  // @lat: [[fork-read-ref-hooks#Fork Read Ref Hooks#lat init for Codex is unchanged]]
-  it('writes the same Codex hooks file as before', () => {
+  // @lat: [[fork-read-ref-hooks#Fork Read Ref Hooks#lat init adds structured read advice for Codex]]
+  it('adds structured read advice alongside the existing Codex hooks', () => {
     const project = makeProject();
     const hooksPath = join(project, '.codex', 'hooks.json');
     syncLatHooks(hooksPath, 'global', 'codex', project);
@@ -184,6 +184,10 @@ describe('Read hook wiring', () => {
         Stop: [command('Stop')],
         PostToolUse: [
           { matcher: 'Edit|Write|MultiEdit', ...command('PostToolUse') },
+          {
+            matcher: '^(?:Read|read_file|mcp__.+__read_file)$',
+            ...command('PostToolUse'),
+          },
         ],
       },
     });
@@ -236,20 +240,16 @@ describe('Read hook wiring', () => {
     const env = { ...process.env };
     delete env.LAT_DISABLE;
 
-    const result = spawnSync(
-      'sh',
-      [GUARD, 'hook', 'claude', 'PostToolUse'],
-      {
-        cwd: project,
-        encoding: 'utf-8',
-        input: readPayload(join(project, 'src', 'feature.ts'), randomUUID()),
-        env: {
-          ...env,
-          CLAUDE_PLUGIN_ROOT: REPO_ROOT,
-          CLAUDE_PROJECT_DIR: project,
-        },
+    const result = spawnSync('sh', [GUARD, 'hook', 'claude', 'PostToolUse'], {
+      cwd: project,
+      encoding: 'utf-8',
+      input: readPayload(join(project, 'src', 'feature.ts'), randomUUID()),
+      env: {
+        ...env,
+        CLAUDE_PLUGIN_ROOT: REPO_ROOT,
+        CLAUDE_PROJECT_DIR: project,
       },
-    );
+    });
 
     expect(result.status).toBe(0);
     expect(result.stdout).toBe('');

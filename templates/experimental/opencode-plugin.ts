@@ -1,5 +1,5 @@
 import { type Plugin, tool } from "@opencode-ai/plugin"
-import { execFileSync } from "child_process"
+import { execFile, execFileSync } from "child_process"
 
 /** Executable and prefix arguments, injected by `lat init`. */
 const LAT = __LAT_INVOCATION__
@@ -17,6 +17,15 @@ function run(args: string[]): string {
     encoding: "utf-8",
     timeout: 30_000,
   })
+}
+
+function readAdvice(args: string[]): Promise<string> {
+  return new Promise((resolve) => {
+    execFile(LAT.command, [...LAT.args, ...args], {
+      encoding: "utf8",
+      timeout: 2000,
+    }, (error, stdout) => resolve(error ? "" : stdout));
+  });
 }
 
 function tryRun(args: string[]): string {
@@ -112,6 +121,24 @@ export const LatPlugin: Plugin = async (ctx) => {
           return output || "No references found."
         },
       }),
+    },
+
+    "tool.execute.after": async (input, output) => {
+      if (input.tool !== "read" || typeof output.output !== "string" || !output.output) return
+      try {
+        const { filePath, offset, limit } = input.args ?? {}
+        if (typeof filePath !== "string") return
+        const advice = await readAdvice(["read-review-advice", JSON.stringify({
+          filePath,
+          firstLine: offset,
+          lineCount: limit,
+          cwd: ctx.directory,
+          sessionId: input.sessionID,
+        })])
+        if (advice.trim()) output.output += "\n\n" + advice.trim()
+      } catch {
+        // Leave the original read result available when Lat cannot advise.
+      }
     },
 
     hooks: {

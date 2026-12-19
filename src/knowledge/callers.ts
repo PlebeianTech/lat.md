@@ -45,10 +45,11 @@ type CallersLookup =
   | { status: 'ok'; callers: Map<string, Caller[]> }
   | { status: 'unconfigured' | 'unavailable' };
 
-export async function lookupCallers(
+async function readCallers(
   projectRoot: string,
   symbols: CodeSymbol[],
-  options: FindCallersOptions = {},
+  options: FindCallersOptions,
+  strict: boolean,
 ): Promise<CallersLookup> {
   const store = readExternalStoreConfigs().find((config) =>
     config.operations.includes('callers'),
@@ -72,9 +73,27 @@ export async function lookupCallers(
     if (!isRecord(entry) || !isCodeSymbol(entry.symbol)) continue;
     if (!Array.isArray(entry.callers)) continue;
     const { file, name } = entry.symbol;
-    callers.set(`${file}#${name}`, entry.callers.filter(isCaller));
+    const valid = entry.callers.filter(isCaller);
+    if (strict) {
+      if (
+        !symbols.some((symbol) => symbol.file === file && symbol.name === name)
+      )
+        continue;
+      if (entry.callers.length && !valid.length) continue;
+    }
+    callers.set(`${file}#${name}`, valid);
   }
+  if (strict && parsed.length > 0 && callers.size === 0)
+    return { status: 'unavailable' };
   return { status: 'ok', callers };
+}
+
+export function lookupCallers(
+  projectRoot: string,
+  symbols: CodeSymbol[],
+  options: FindCallersOptions = {},
+): Promise<CallersLookup> {
+  return readCallers(projectRoot, symbols, options, true);
 }
 
 /** Older consumers use a best-effort map and omit provider failures. */
@@ -83,6 +102,6 @@ export async function findCallers(
   symbols: CodeSymbol[],
   options: FindCallersOptions = {},
 ): Promise<Map<string, Caller[]>> {
-  const result = await lookupCallers(projectRoot, symbols, options);
+  const result = await readCallers(projectRoot, symbols, options, false);
   return result.status === 'ok' ? result.callers : new Map();
 }

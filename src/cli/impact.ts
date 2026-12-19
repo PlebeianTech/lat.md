@@ -103,7 +103,10 @@ function findTestSpecFiles(files: GraphSourceFile[]): Set<string> {
   return specs;
 }
 
-export async function loadImpactIndex(ctx: CmdContext): Promise<ImpactIndex> {
+export async function loadImpactIndex(
+  ctx: CmdContext,
+  { joinCommentSymbols = true }: { joinCommentSymbols?: boolean } = {},
+): Promise<ImpactIndex> {
   const { allSections } = await commandProjectAnalysis(ctx);
   const files = await loadWorkingTreeFiles(ctx.latDir, ctx.projectRoot);
   const graph = await buildGraph(files, ctx.projectRoot, true);
@@ -111,7 +114,9 @@ export async function loadImpactIndex(ctx: CmdContext): Promise<ImpactIndex> {
     allSections,
     graph.edges,
     findTestSpecFiles(files),
-    await joinCommentsToSymbols(graph.edges, ctx.projectRoot),
+    joinCommentSymbols
+      ? await joinCommentsToSymbols(graph.edges, ctx.projectRoot)
+      : undefined,
   );
 }
 
@@ -181,9 +186,14 @@ function walkBackwards(
   seen: Set<string>,
   frontier: string[],
   firstDistance: number,
+  maxDistance = Infinity,
 ): Reached[] {
   const reached: Reached[] = [];
-  for (let distance = firstDistance; frontier.length > 0; distance++) {
+  for (
+    let distance = firstDistance;
+    frontier.length > 0 && distance <= maxDistance;
+    distance++
+  ) {
     const next: string[] = [];
     for (const node of frontier) {
       const symbols = index.symbolsByComment.get(node) ?? [];
@@ -406,6 +416,7 @@ export async function collectSymbolEvidence(
   index: ImpactIndex,
   projectRoot: string,
   query: string,
+  mode: 'impact' | 'review' | 'direct' = 'impact',
 ) {
   const [rawFile, ...symbolParts] = query.split('#');
   const file = normalizeRepositoryPath(rawFile);
@@ -448,12 +459,35 @@ export async function collectSymbolEvidence(
     const section = sectionOfNode(index, node);
     return section ? [{ section, sources: [...sources], distance: 1 }] : [];
   });
+  const symbol = { file, name };
+  if (mode === 'direct') return { symbol, direct, specs: [] };
   const targets = [...evidence.keys()];
   const seen = new Set([...wikiNodes, ...targets]);
-  const specs = [...direct, ...walkBackwards(index, seen, targets, 2)].filter(
-    ({ section }) => index.testSpecFiles.has(section.filePath),
-  );
-  return { symbol: { file, name }, direct, specs };
+  const specs = [
+    ...direct,
+    ...walkBackwards(index, seen, targets, 2, mode === 'review' ? 2 : Infinity),
+  ].filter(({ section }) => index.testSpecFiles.has(section.filePath));
+  if (mode === 'review') {
+    const rules = new Set(
+      direct
+        .filter(({ section }) => !index.testSpecFiles.has(section.filePath))
+        .map(({ section }) => SECTION_NODE_PREFIX + section.id),
+    );
+    for (const edge of index.edges) {
+      if (
+        edge.type !== 'wikilink' ||
+        !rules.has(edge.from) ||
+        seen.has(edge.to)
+      )
+        continue;
+      const section = sectionOfNode(index, edge.to);
+      if (section && index.testSpecFiles.has(section.filePath)) {
+        specs.push({ section, distance: 2 });
+        seen.add(edge.to);
+      }
+    }
+  }
+  return { symbol, direct, specs };
 }
 
 export async function reportSpecCoverage(

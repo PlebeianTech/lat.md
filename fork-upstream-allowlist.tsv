@@ -127,3 +127,5 @@ view/src/SearchResultCard.tsx	Imports @plebeiantech/lat.md-core package instead 
 view/src/navigation.ts	Imports @plebeiantech/lat.md-core package instead of unpublished upstream core.
 view/vite.config.ts	A second Vite entry for the fork usage dashboard has nowhere else to be declared. Without it the CI upstream guard fails.
 vitest.config.ts	Registers the fork pool options so jsdom tests keep a working localStorage on Node 25 and later. Also registers the fork test environment, which keeps the suite on the bundled search model so no test downloads weights.
+templates/experimental/opencode-plugin.ts	Register the read-time review advice callback in the generated OpenCode commit-workflow plugin.
+templates/experimental/pi-extension.ts	Register the read-time review advice callback in the generated Pi commit-workflow extension.

@@ -349,3 +349,7 @@ A comment such as `@lat: [[TARGET]]` names the section that explains the code
 beside it. Before you edit that code, run `lat section "TARGET"` (or call the
 `lat_section` MCP tool) and read the result. To see what depends on the code,
 run `lat refs "TARGET"`.
+
+## Review a source symbol before editing
+
+When you know the file and symbol you plan to change, run `lat review <file>#<symbol>` to find linked rules and test specs. Use `lat search` when you know the topic or the symbol lookup returns little context.

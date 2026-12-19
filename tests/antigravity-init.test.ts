@@ -39,16 +39,21 @@ describe('antigravity init', () => {
         'lat hook antigravity PreToolUse',
       );
 
-      expect(parsed['lat-md'].PostToolUse).toHaveLength(1);
+      expect(parsed['lat-md'].PostToolUse).toHaveLength(2);
       expect(parsed['lat-md'].PostToolUse[0].matcher).toBe(
         'replace_file_content|write_to_file',
       );
       expect(parsed['lat-md'].PostToolUse[0].hooks[0].command).toBe(
         'lat hook antigravity PostToolUse',
       );
+      expect(parsed['lat-md'].PostToolUse[1].matcher).toBe(
+        '^(?:read_file|view_file)$',
+      );
 
       expect(parsed['lat-md'].Stop).toHaveLength(1);
-      expect(parsed['lat-md'].Stop[0].command).toBe('lat hook antigravity Stop');
+      expect(parsed['lat-md'].Stop[0].command).toBe(
+        'lat hook antigravity Stop',
+      );
     });
 
     it('omits Stop when includeStop is false while keeping the other lifecycle hooks', () => {
@@ -57,7 +62,7 @@ describe('antigravity init', () => {
 
       expect(parsed['lat-md'].PreInvocation).toHaveLength(1);
       expect(parsed['lat-md'].PreToolUse).toHaveLength(1);
-      expect(parsed['lat-md'].PostToolUse).toHaveLength(1);
+      expect(parsed['lat-md'].PostToolUse).toHaveLength(2);
       expect(parsed['lat-md'].Stop).toBeUndefined();
     });
   });
@@ -136,10 +141,12 @@ describe('antigravity init', () => {
       });
       expect(parsed['lat-md'].PreInvocation).toHaveLength(1);
       expect(parsed['lat-md'].PreToolUse).toHaveLength(1);
-      expect(parsed['lat-md'].PostToolUse).toHaveLength(1);
+      expect(parsed['lat-md'].PostToolUse).toHaveLength(2);
       expect(parsed['lat-md'].Stop).toBeUndefined();
 
-      const restored = JSON.parse(mergeAntigravityHooks(withoutStop, 'lat', true));
+      const restored = JSON.parse(
+        mergeAntigravityHooks(withoutStop, 'lat', true),
+      );
       expect(restored['lat-md'].Stop).toHaveLength(1);
     });
   });
@@ -152,6 +159,21 @@ describe('antigravity init', () => {
 
       const gitignored: string[] = [];
       const mcpConfigs: Record<string, unknown> = {};
+      const geminiPath = join(root, '.gemini', 'settings.json');
+      mkdirSync(join(root, '.gemini'));
+      writeFileSync(
+        geminiPath,
+        JSON.stringify({
+          hooks: {
+            AfterTool: [
+              {
+                matcher: 'other',
+                hooks: [{ type: 'command', command: 'my-hook' }],
+              },
+            ],
+          },
+        }),
+      );
 
       try {
         const hashes: Record<string, string> = {};
@@ -187,6 +209,18 @@ describe('antigravity init', () => {
             mcpConfigs[key] = { command: 'lat', args: ['mcp'] };
           },
         });
+
+        const gemini = JSON.parse(readFileSync(geminiPath, 'utf8'));
+        expect(gemini.hooks.AfterTool).toEqual([
+          {
+            matcher: 'other',
+            hooks: [{ type: 'command', command: 'my-hook' }],
+          },
+          {
+            matcher: '^read_file$',
+            hooks: [{ type: 'command', command: 'lat hook gemini AfterTool' }],
+          },
+        ]);
 
         expect(existsSync(join(root, 'GEMINI.md'))).toBe(true);
         expect(existsSync(join(root, '.agents', 'hooks.json'))).toBe(true);
@@ -260,7 +294,14 @@ describe('antigravity init', () => {
         expect(hooks['third-party']).toEqual({ PreToolUse: [] });
         expect(hooks['lat-md'].PreInvocation).toHaveLength(1);
         expect(hooks['lat-md'].PreToolUse).toHaveLength(1);
-        expect(hooks['lat-md'].PostToolUse).toHaveLength(1);
+        expect(
+          hooks['lat-md'].PostToolUse.map(
+            ({ matcher }: { matcher: string }) => matcher,
+          ),
+        ).toEqual([
+          'replace_file_content|write_to_file',
+          '^(?:read_file|view_file)$',
+        ]);
         expect(hooks['lat-md'].Stop).toBeUndefined();
       } finally {
         rmSync(root, { recursive: true, force: true });
@@ -459,7 +500,9 @@ describe('antigravity init', () => {
           },
         });
         expect(appendCalls).toBe(0);
-        expect(readFileSync(join(root, 'GEMINI.md'), 'utf-8')).toBe(userContent);
+        expect(readFileSync(join(root, 'GEMINI.md'), 'utf-8')).toBe(
+          userContent,
+        );
         expect(hashesUntouched['GEMINI.md']).toBeUndefined();
 
         // 2. GEMINI.md with %% lat:begin %% marker (no recorded hash)
@@ -486,7 +529,10 @@ describe('antigravity init', () => {
         expect(hashesMarker['GEMINI.md']).toBe('marker-hash');
 
         // 3. GEMINI.md with stored hash in lat_init.json (even without marker)
-        writeFileSync(join(root, 'GEMINI.md'), '# Legacy Lat without markers\n');
+        writeFileSync(
+          join(root, 'GEMINI.md'),
+          '# Legacy Lat without markers\n',
+        );
         writeInitMeta(latDir, { 'GEMINI.md': 'stored-hash' });
         const hashesStored: Record<string, string> = {};
         await syncUnselectedAntigravity({
