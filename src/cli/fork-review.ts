@@ -10,7 +10,11 @@ import {
 } from '@plebeiantech/lat.md-core/untrusted';
 import { lookupCallers } from '../knowledge/callers.js';
 import { truncateToUtf8Bytes } from './fork-prompt-search.js';
-import { collectSymbolEvidence, loadImpactIndex } from './impact.js';
+import {
+  AmbiguousReviewSymbol,
+  collectSymbolEvidence,
+  loadImpactIndex,
+} from './impact.js';
 
 const BUDGET_BYTES = 2500;
 
@@ -48,12 +52,18 @@ async function reviewSymbol(
   includeCallers: boolean,
 ): Promise<CmdResult> {
   const index = await loadImpactIndex(ctx, { joinCommentSymbols: false });
-  const evidence = await collectSymbolEvidence(
-    index,
-    ctx.projectRoot,
-    query,
-    'review',
-  );
+  let evidence;
+  try {
+    evidence = await collectSymbolEvidence(
+      index,
+      ctx.projectRoot,
+      query,
+      'review',
+    );
+  } catch (error) {
+    if (!(error instanceof AmbiguousReviewSymbol)) throw error;
+    return { output: `error: ${error.message}`, isError: true };
+  }
   if (!evidence) {
     return {
       output: 'error: no matching symbol found (expected <file>#<symbol>)',

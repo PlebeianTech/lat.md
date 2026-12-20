@@ -143,6 +143,46 @@ it('deduplicates rules with two authored links and finds a spec through the rule
   expect(result.stdout.match(/\[\[lat\.md\/rules#Rules\]\]/g)).toHaveLength(1);
 });
 
+it('rejects ambiguous accessors and omits them from caller evidence', () => {
+  const root = project();
+  write(
+    root,
+    'src/start.ts',
+    'class App { get start() { return 1; } set start(v:number) {} }',
+  );
+  write(
+    root,
+    'lat.md/caller.md',
+    '# Caller\n\nSee [[src/start.ts#App#start]].\n',
+  );
+  const result = run(root, 'src/start.ts#App#start');
+  expect(result.status).toBe(1);
+  expect(result.stderr).toContain('ambiguous symbol');
+  configure(root, [
+    {
+      symbol: { file: 'src/prefs.ts', name: 'Preferences#load' },
+      callers: [{ file: 'src/start.ts', name: 'App#start', line: 1 }],
+    },
+  ]);
+  const review = run(root, target, '--callers');
+  expect(review.status, review.stderr).toBe(0);
+  expect(review.stdout).toContain('rules#Rules');
+  expect(review.stdout).toContain('revision unknown');
+  expect(review.stdout).not.toContain('[via caller]');
+});
+
+it('reviews a TypeScript overload with a single implementation', () => {
+  const root = project();
+  write(
+    root,
+    'src/start.ts',
+    'function start(n: number): number;\nfunction start(n: any) { return n; }',
+  );
+  const result = run(root, 'src/start.ts#start');
+  expect(result.status, result.stderr).toBe(0);
+  expect(result.stdout).toContain('caller#Caller');
+});
+
 // @lat: [[fork-review#Review CLI#Looks up callers only on request]]
 it('calls a configured provider only on request and reports caller evidence', () => {
   const root = project();

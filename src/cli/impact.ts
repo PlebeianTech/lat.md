@@ -380,11 +380,14 @@ async function firstLineOfSymbolBlock(
   return first;
 }
 
+export class AmbiguousReviewSymbol extends Error {}
+
 // The symbol's line range, widened to the comment block directly above it.
 export async function symbolRange(
   projectRoot: string,
   file: string,
   symbolParts: string[],
+  mode: 'impact' | 'review' | 'direct' = 'impact',
 ): Promise<{ startLine: number; endLine: number } | undefined> {
   const symbolPath = symbolParts.join('#');
   const { found, symbols } =
@@ -393,9 +396,16 @@ export async function symbolRange(
       : await resolveSourceSymbol(file, symbolPath, projectRoot);
   const [parent, name] =
     symbolParts.length === 2 ? symbolParts : [undefined, symbolPath];
-  const symbol = found
-    ? symbols.find((s) => s.name === name && s.parent === parent)
-    : undefined;
+  if (!found) return undefined;
+  const matches = symbols.filter((s) => s.name === name && s.parent === parent);
+  if (matches.length > 1) {
+    if (mode === 'review')
+      throw new AmbiguousReviewSymbol(
+        'ambiguous symbol: multiple declarations match this path',
+      );
+    if (mode === 'direct') return undefined;
+  }
+  const [symbol] = matches;
   if (symbol === undefined) return undefined;
   return {
     startLine: await firstLineOfSymbolBlock(
@@ -422,7 +432,7 @@ export async function collectSymbolEvidence(
   const file = normalizeRepositoryPath(rawFile);
   if (!file || symbolParts.length === 0) return undefined;
 
-  const range = await symbolRange(projectRoot, file, symbolParts);
+  const range = await symbolRange(projectRoot, file, symbolParts, mode);
   if (!range) return undefined;
 
   const name = symbolParts.join('#');
