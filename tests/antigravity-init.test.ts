@@ -1,3 +1,4 @@
+import { parse } from 'jsonc-parser';
 import { describe, it, expect } from 'vitest';
 import {
   existsSync,
@@ -17,6 +18,7 @@ import {
   mergeAntigravityHooks,
   setupAntigravity,
   syncUnselectedAntigravity,
+  syncGeminiReadHook,
 } from '../src/fork/antigravity-init.js';
 
 describe('antigravity init', () => {
@@ -151,6 +153,89 @@ describe('antigravity init', () => {
     });
   });
 
+  it.each([
+    undefined,
+    'npx lat.md@latest',
+    '/home/test/.local/share/mise/installs/npm-plebeiantech-lat-md/0.13.15-fork.1/node_modules/.bin/lat',
+    '/usr/bin/node /old/node_modules/@plebeiantech/lat.md/dist/src/cli/index.js',
+  ])(
+    'preserves JSONC and custom hooks across command switches (legacy %s)',
+    (legacy) => {
+      const root = mkdtempSync(join(tmpdir(), 'lat-gemini-'));
+      try {
+        mkdirSync(join(root, '.gemini'));
+        const path = join(root, '.gemini/settings.json');
+        const custom = [
+          {
+            matcher: '^read_file$',
+            hooks: [
+              {
+                type: 'command',
+                command: '/custom/node_modules/.bin/lat hook gemini AfterTool',
+              },
+            ],
+          },
+          {
+            matcher: '^read_file$',
+            hooks: [
+              { type: 'command', command: 'wrap lat hook gemini AfterTool' },
+            ],
+          },
+          {
+            matcher: 'other',
+            hooks: [{ type: 'command', command: 'lat hook gemini AfterTool' }],
+          },
+          {
+            matcher: '^read_file$',
+            hooks: [
+              {
+                type: 'command',
+                command: 'lat hook gemini AfterTool',
+                timeout: 500,
+              },
+            ],
+          },
+        ];
+        writeFileSync(
+          path,
+          `{
+        // user preference
+        "theme":"light",
+        "hooks":{"AfterTool":[
+          ${legacy ? `{"matcher":"^read_file$","hooks":[{"type":"command", /* generated */ "command":"${legacy} hook gemini AfterTool"}]},` : ''}
+          ${custom.map((entry) => JSON.stringify(entry)).join(',')}, // keep wrappers
+        ]},
+      }`,
+        );
+        for (const bin of ['lat', 'npx @plebeiantech/lat.md@latest']) {
+          syncGeminiReadHook(root, bin);
+          const raw = readFileSync(path, 'utf8');
+          expect(raw).toContain('// user preference');
+          expect(raw).toContain('// keep wrappers');
+          if (legacy) expect(raw).toContain('/* generated */');
+          const own = {
+            matcher: '^read_file$',
+            hooks: [
+              {
+                type: 'command',
+                name: 'lat-md-read-advice',
+                command: bin + ' hook gemini AfterTool',
+              },
+            ],
+          };
+          expect(parse(raw)).toEqual({
+            theme: 'light',
+            hooks: { AfterTool: legacy ? [own, ...custom] : [...custom, own] },
+          });
+          syncGeminiReadHook(root, bin);
+          expect(readFileSync(path, 'utf8')).toBe(raw);
+        }
+      } finally {
+        rmSync(root, { recursive: true, force: true });
+      }
+    },
+  );
+
   describe('setupAntigravity', () => {
     it('scaffolds GEMINI.md, .agents/hooks.json, skills, and .mcp.json', async () => {
       const root = mkdtempSync(join(tmpdir(), 'lat-agy-init-'));
@@ -218,7 +303,13 @@ describe('antigravity init', () => {
           },
           {
             matcher: '^read_file$',
-            hooks: [{ type: 'command', command: 'lat hook gemini AfterTool' }],
+            hooks: [
+              {
+                type: 'command',
+                name: 'lat-md-read-advice',
+                command: 'lat hook gemini AfterTool',
+              },
+            ],
           },
         ]);
 

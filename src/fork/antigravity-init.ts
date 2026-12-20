@@ -1,5 +1,7 @@
 import { readFileSync, existsSync } from 'node:fs';
 import { join } from 'node:path';
+import { applyEdits, modify, parse, type ParseError } from 'jsonc-parser';
+import { NPX_PACKAGE, resolveLatBin } from '../cli/agent-invocation.js';
 import { styleText } from 'node:util';
 import {
   contentHash,
@@ -206,39 +208,85 @@ export async function syncUnselectedAntigravity(
   }
 }
 
+const geminiReadHook = 'lat-md-read-advice';
+
+/** Only migrate the exact unnamed hook installed by previous releases. */
+function isLegacyGeminiCommand(command: unknown): boolean {
+  if (typeof command !== 'string') return false;
+  // A local installation can move when mise or Node upgrades.
+  if (
+    /^\/[\w./@+-]+\/mise\/installs\/npm-plebeiantech-lat-md\/\d+\.\d+\.\d+-fork\.\d+\/node_modules\/\.bin\/lat hook gemini AfterTool$/.test(
+      command,
+    ) ||
+    /^\/[\w./@+-]+\/node \/[\w./@+-]+\/node_modules\/@plebeiantech\/lat\.md\/dist\/src\/cli\/index\.js hook gemini AfterTool$/.test(
+      command,
+    )
+  )
+    return true;
+  return [
+    'lat',
+    'npx lat.md@latest',
+    `npx ${NPX_PACKAGE}`,
+    resolveLatBin(),
+  ].some((bin) => command === `${bin} hook gemini AfterTool`);
+}
+
 /** Gemini CLI has its own workspace config and AfterTool event. */
-function syncGeminiReadHook(root: string, latBin: string): void {
-  const file = '.gemini/settings.json';
-  const path = projectWritePath(root, join(root, file));
-  const raw = existsSync(path) ? readFileSync(path, 'utf-8') : null;
-  const settings = raw === null ? {} : parseAntigravityHooksJson(raw);
-  if (!settings) {
+export function syncGeminiReadHook(root: string, latBin: string): void {
+  const path = projectWritePath(root, join(root, '.gemini/settings.json'));
+  const raw = existsSync(path) ? readFileSync(path, 'utf-8') : '{}\n';
+  const errors: ParseError[] = [];
+  const settings = parse(raw, errors, { allowTrailingComma: true });
+  if (
+    errors.length ||
+    !settings ||
+    typeof settings !== 'object' ||
+    Array.isArray(settings)
+  ) {
     console.warn('  Could not read Gemini CLI settings. Existing file kept.');
     return;
   }
-  const hooks = settings.hooks ?? {};
-  if (typeof hooks !== 'object' || Array.isArray(hooks)) return;
-  const events = hooks as Record<string, unknown>;
-  const after = events.AfterTool ?? [];
-  if (!Array.isArray(after)) return;
-  events.AfterTool = after
-    .flatMap((entry) => {
-      if (!Array.isArray(entry?.hooks)) return [entry];
-      const kept = entry.hooks.filter(
-        (hook: { command?: unknown } | null) =>
-          typeof hook?.command !== 'string' ||
-          !/\bhook\s+gemini\s+AfterTool$/.test(hook.command),
-      );
-      if (kept.length === entry.hooks.length) return [entry];
-      return kept.length > 0 ? [{ ...entry, hooks: kept }] : [];
-    })
-    .concat({
-      matcher: '^read_file$',
-      hooks: [{ type: 'command', command: `${latBin} hook gemini AfterTool` }],
-    });
-  settings.hooks = hooks;
-  const updated = JSON.stringify(settings, null, 2) + '\n';
-  if (updated !== raw) writeProjectFile(root, join(root, file), updated);
+  const { hooks = {} } = settings;
+  if (!hooks || typeof hooks !== 'object' || Array.isArray(hooks)) return;
+  const { AfterTool = [] } = hooks;
+  if (!Array.isArray(AfterTool)) return;
+  const command = `${latBin} hook gemini AfterTool`;
+  const matcher = '^read_file$';
+  const eventPath = ['hooks', 'AfterTool'];
+  let updated = raw;
+  function edit(key: (string | number)[], value: unknown) {
+    updated = applyEdits(
+      updated,
+      modify(updated, key, value, {
+        formattingOptions: { insertSpaces: true, tabSize: 2 },
+      }),
+    );
+  }
+  for (const [i, entry] of AfterTool.entries()) {
+    if (entry?.matcher !== matcher || !Array.isArray(entry.hooks)) continue;
+    for (const [j, hook] of entry.hooks.entries()) {
+      if (hook?.type !== 'command') continue;
+      const key = [...eventPath, i, 'hooks', j];
+      if (hook.name !== geminiReadHook) {
+        if (
+          Object.keys(entry).length !== 2 ||
+          entry.hooks.length !== 1 ||
+          Object.keys(hook).length !== 2 ||
+          !isLegacyGeminiCommand(hook.command)
+        )
+          continue;
+        edit([...key, 'name'], geminiReadHook);
+      }
+      if (hook.command !== command) edit([...key, 'command'], command);
+      if (updated !== raw) writeProjectFile(root, path, updated);
+      return;
+    }
+  }
+  edit([...eventPath, -1], {
+    matcher,
+    hooks: [{ type: 'command', name: geminiReadHook, command }],
+  });
+  writeProjectFile(root, path, updated);
 }
 
 export async function setupAntigravity(

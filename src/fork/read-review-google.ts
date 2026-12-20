@@ -8,10 +8,21 @@ export async function geminiReadHook(
     if (input.tool_name !== 'read_file' || input.tool_response?.error)
       return {};
     const args = input.tool_input ?? {};
+    const currentRange =
+      args.start_line !== undefined || args.end_line !== undefined;
+    const first = currentRange
+      ? (args.start_line ?? 1)
+      : (args.offset ?? 0) + 1;
+    const lineCount =
+      args.end_line === undefined
+        ? currentRange
+          ? undefined
+          : args.limit
+        : args.end_line - first + 1;
     const hint = await buildReadReviewAdvice({
       filePath: args.file_path,
-      firstLine: (args.offset ?? 0) + 1,
-      lineCount: args.limit,
+      firstLine: first,
+      lineCount,
       sessionId: input.session_id,
       cwd: input.cwd,
     });

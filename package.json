@@ -125,6 +125,7 @@
     "diff": "^8.0.4",
     "express": "^5.2.1",
     "fs-native-extensions": "1.5.1",
+    "jsonc-parser": "^3.3.1",
     "rehype-katex": "^7.0.1",
     "rehype-raw": "^7.0.0",
     "rehype-sanitize": "^6.0.0",

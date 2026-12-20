@@ -118,7 +118,7 @@ export function registerReadReviewAdvice(program: Command): void {
 }
 
 export const CODEX_REVIEW_READ_MATCHER =
-  '^(?:Read|read_file|mcp__.+__read_file)$';
+  '^(?:Read|read_file|mcp__[a-zA-Z0-9_.-]+__read_(?:text_)?file)$';
 const codexReadTool = new RegExp(CODEX_REVIEW_READ_MATCHER);
 
 export async function reviewAdviceForPostToolUse(

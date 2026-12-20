@@ -150,6 +150,6 @@ it('preserves launcher arguments and command styles without parsing shell string
   expect(agentInvocation('global', local, 'win32')).toEqual(local);
   expect(agentInvocation('npx', local, 'linux')).toEqual({
     command: 'npx',
-    args: ['lat.md@latest'],
+    args: ['@plebeiantech/lat.md@latest'],
   });
 });

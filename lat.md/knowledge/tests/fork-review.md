@@ -39,4 +39,4 @@ A narrow read of one source symbol suggests the command once per session. A read
 
 ## Translates structured reads from CLI hooks
 
-Claude, Codex, Antigravity, and Gemini CLI add advice in their native hook envelopes. Antigravity keeps the original read output. Codex shell calls produce no review advice.
+Each CLI returns advice in its native hook envelope. Antigravity keeps the original read output. Codex recognizes MCP text reads with a head limit and skips shell calls. Gemini supports inclusive line ranges and legacy zero-based offsets.

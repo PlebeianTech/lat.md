@@ -1,6 +1,16 @@
 import { existsSync } from 'node:fs';
 import { delimiter, dirname, join, resolve } from 'node:path';
 
+export const NPX_PACKAGE = '@plebeiantech/lat.md@latest';
+
+/** Format the current invocation for command-string based integrations. */
+export function resolveLatBin(): string {
+  const { command, args } = resolveLatInvocation();
+  return [command, ...args]
+    .map((arg) => (arg.includes(' ') ? `"${arg}"` : arg))
+    .join(' ');
+}
+
 export interface AgentInvocation {
   command: string;
   args: string[];
@@ -17,7 +27,7 @@ export function agentInvocation(
   // directly instead, retaining the Node launcher and its loader arguments.
   if (style === 'global')
     return platform === 'win32' ? local : { command: 'lat', args: [] };
-  if (platform !== 'win32') return { command: 'npx', args: ['lat.md@latest'] };
+  if (platform !== 'win32') return { command: 'npx', args: [NPX_PACKAGE] };
 
   const directories = [
     dirname(process.execPath),
@@ -26,7 +36,7 @@ export function agentInvocation(
   for (const directory of directories) {
     const cli = join(directory, 'node_modules', 'npm', 'bin', 'npx-cli.js');
     if (existsSync(cli))
-      return { command: process.execPath, args: [cli, 'lat.md@latest'] };
+      return { command: process.execPath, args: [cli, NPX_PACKAGE] };
   }
   throw new Error(
     'Cannot find the npm npx entry point. Choose the local command style or install npm.',

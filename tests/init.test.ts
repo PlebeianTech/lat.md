@@ -263,6 +263,119 @@ describe('lat init embedding setup', () => {
     rmSync(root, { recursive: true, force: true });
   });
 
+  it('updates old npx hooks and registers the fork MCP server', async () => {
+    createLatDir();
+    setInteractive(true);
+    vi.mocked(checklistMenu).mockResolvedValue(['claude']);
+    selectMenu.mockResolvedValue('npx');
+    mkdirSync(join(root, '.claude'));
+    const path = join(root, '.claude', 'settings.json');
+    const legacy = {
+      type: 'command',
+      command: 'npx lat.md@latest hook claude PostToolUse',
+    };
+    writeFileSync(
+      path,
+      JSON.stringify({ hooks: { PostToolUse: [{ hooks: [legacy] }] } }),
+    );
+    await initCmd(root);
+    const settings = JSON.parse(readFileSync(path, 'utf8'));
+    const hook = {
+      type: 'command',
+      command: 'npx @plebeiantech/lat.md@latest hook claude PostToolUse',
+    };
+    expect(settings.hooks.PostToolUse).toEqual([
+      { matcher: 'Edit|Write|MultiEdit', hooks: [hook] },
+      { matcher: 'Read', hooks: [hook] },
+    ]);
+    expect(
+      JSON.parse(readFileSync(join(root, '.mcp.json'), 'utf8')).mcpServers.lat,
+    ).toEqual({
+      command: 'npx',
+      args: ['@plebeiantech/lat.md@latest', 'mcp'],
+    });
+  });
+
+  const upstream = { command: 'npx', args: ['lat.md@latest', 'mcp'] };
+  const fork = { command: 'npx', args: ['@plebeiantech/lat.md@latest', 'mcp'] };
+
+  it.each([
+    ['claude', '.mcp.json', 'mcpServers'],
+    ['antigravity', '.mcp.json', 'mcpServers'],
+    ['cursor', '.cursor/mcp.json', 'mcpServers'],
+    ['copilot', '.vscode/mcp.json', 'servers'],
+  ])(
+    'migrates only generated npx MCP entries for %s',
+    async (agent, file, key) => {
+      createLatDir();
+      setInteractive(true);
+      vi.mocked(checklistMenu).mockResolvedValue([agent]);
+      const path = join(root, file);
+      mkdirSync(dirname(path), { recursive: true });
+      const servers = { lat: upstream, other: upstream };
+      const original = JSON.stringify({ [key]: servers });
+      writeFileSync(path, original);
+      selectMenu.mockResolvedValue('global');
+      await initCmd(root);
+      expect(readFileSync(path, 'utf8')).toBe(original);
+
+      selectMenu.mockResolvedValue('npx');
+      await initCmd(root);
+      expect(JSON.parse(readFileSync(path, 'utf8'))).toEqual({
+        [key]: { lat: fork, other: upstream },
+      });
+
+      for (const lat of [
+        { ...upstream, env: {} },
+        { command: 'npx', args: ['lat.md@1', 'mcp'] },
+      ]) {
+        const custom = JSON.stringify({ [key]: { lat } });
+        writeFileSync(path, custom);
+        await initCmd(root);
+        expect(readFileSync(path, 'utf8')).toBe(custom);
+      }
+    },
+  );
+
+  it('migrates the generated Codex npx MCP block without touching custom TOML', async () => {
+    createLatDir();
+    setInteractive(true);
+    vi.mocked(checklistMenu).mockResolvedValue(['codex']);
+    const path = join(root, '.codex/config.toml');
+    mkdirSync(dirname(path), { recursive: true });
+    const block =
+      '[mcp_servers.lat]\ncommand = "npx"\nargs = ["lat.md@latest", "mcp"]\n';
+    const before = '# Preserve this\n\n' + block;
+    writeFileSync(path, before);
+    selectMenu.mockResolvedValue('global');
+    await initCmd(root);
+    expect(readFileSync(path, 'utf8')).toBe(before);
+
+    selectMenu.mockResolvedValue('npx');
+    for (const original of [before, before.replaceAll('\n', '\r\n')]) {
+      writeFileSync(path, original);
+      await initCmd(root);
+      expect(readFileSync(path, 'utf8')).toBe(
+        original.replace('lat.md@latest', fork.args[0]),
+      );
+    }
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const followed = before + '\n[other]\n';
+    writeFileSync(path, followed);
+    await initCmd(root);
+    expect(readFileSync(path, 'utf8')).toBe(followed);
+    expect(warn).toHaveBeenCalledWith(expect.stringContaining(fork.args[0]));
+
+    for (const custom of [
+      block + 'enabled = false\n',
+      'example = """\n' + block + '"""\n',
+    ]) {
+      writeFileSync(path, custom);
+      await initCmd(root);
+      expect(readFileSync(path, 'utf8')).toBe(custom);
+    }
+  });
+
   // @lat: [[init#Agent preferences#Remembers completed selections]]
   it('persists selected agents locally and restores them on the next init', async () => {
     createLatDir();

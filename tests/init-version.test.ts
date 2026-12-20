@@ -31,6 +31,10 @@ describe('init-version', () => {
     expect(readInitVersion(latDir)).toBe(INIT_VERSION);
   });
 
+  it('marks setups from before the read advice hooks as outdated', () => {
+    expect(INIT_VERSION).toBeGreaterThan(8);
+  });
+
   it('stores and retrieves file hashes', () => {
     const hashes = { 'CLAUDE.md': 'abc123', 'AGENTS.md': 'def456' };
     writeInitMeta(latDir, hashes);

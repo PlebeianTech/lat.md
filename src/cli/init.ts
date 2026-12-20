@@ -6,7 +6,12 @@ import {
   readExperiments,
   writeExperiments,
 } from './experiments.js';
-import { agentInvocation, resolveLatInvocation } from './agent-invocation.js';
+import {
+  agentInvocation,
+  resolveLatInvocation,
+  resolveLatBin,
+  NPX_PACKAGE,
+} from './agent-invocation.js';
 import {
   projectWritePath,
   writeProjectFile,
@@ -15,7 +20,7 @@ import { existsSync, cpSync, mkdirSync, readFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { execSync } from 'node:child_process';
 import { createInterface } from 'node:readline/promises';
-import { styleText } from 'node:util';
+import { isDeepStrictEqual, styleText } from 'node:util';
 import { createEmbedder } from '@lat.md/embed';
 import { findTemplatesDir } from './templates.js';
 import {
@@ -77,16 +82,6 @@ async function confirm(
   }
 }
 
-// ── Binary resolution ────────────────────────────────────────────────
-
-/** Format the current invocation for command-string based integrations. */
-function resolveLatBin(): string {
-  const { command, args } = resolveLatInvocation();
-  return [command, ...args]
-    .map((arg) => (arg.includes(' ') ? `"${arg}"` : arg))
-    .join(' ');
-}
-
 // ── Command style ───────────────────────────────────────────────────
 
 type LatCommandStyle = 'global' | 'local' | 'npx';
@@ -94,7 +89,7 @@ type LatCommandStyle = 'global' | 'local' | 'npx';
 /** Return the lat binary string for the given command style. */
 function latBinString(style: LatCommandStyle): string {
   if (style === 'global') return 'lat';
-  if (style === 'npx') return 'npx lat.md@latest';
+  if (style === 'npx') return `npx ${NPX_PACKAGE}`;
   return resolveLatBin();
 }
 
@@ -104,8 +99,7 @@ function styledMcpCommand(style: LatCommandStyle): {
   args: string[];
 } {
   if (style === 'global') return { command: 'lat', args: ['mcp'] };
-  if (style === 'npx')
-    return { command: 'npx', args: ['lat.md@latest', 'mcp'] };
+  if (style === 'npx') return { command: 'npx', args: [NPX_PACKAGE, 'mcp'] };
   return mcpCommand();
 }
 
@@ -361,12 +355,26 @@ type McpConfig = Record<
   Record<string, { command: string; args: string[] }>
 >;
 
-function hasMcpServer(root: string, configPath: string, key: string): boolean {
+function hasMcpServer(
+  root: string,
+  configPath: string,
+  key: string,
+  style: LatCommandStyle,
+): boolean {
   projectWritePath(root, configPath);
   if (!existsSync(configPath)) return false;
   try {
     const cfg = JSON.parse(readFileSync(configPath, 'utf-8'));
-    return !!cfg?.[key]?.lat;
+    const server = cfg?.[key]?.lat;
+    if (
+      style === 'npx' &&
+      isDeepStrictEqual(server, {
+        command: 'npx',
+        args: ['lat.md@latest', 'mcp'],
+      })
+    )
+      return false;
+    return !!server;
   } catch (err) {
     process.stderr.write(
       `Warning: failed to parse ${configPath}: ${(err as Error).message}\n`,
@@ -401,57 +409,46 @@ function addMcpServer(
 
 // ── Codex TOML MCP helpers ────────────────────────────────────────────
 
-/**
- * Check whether `.codex/config.toml` already contains an `[mcp_servers.lat]`
- * table.  We use a simple regex match — no TOML parser needed.
- */
-function hasCodexMcpServer(root: string, configPath: string): boolean {
-  projectWritePath(root, configPath);
-  if (!existsSync(configPath)) return false;
-  try {
-    const content = readFileSync(configPath, 'utf-8');
-    return /^\[mcp_servers\.lat\]/m.test(content);
-  } catch {
-    return false;
-  }
-}
-
-/**
- * Append an `[mcp_servers.lat]` table to `.codex/config.toml`.
- *
- * If the file exists, the block is appended (preserving existing content).
- * If the file doesn't exist, it is created with just the MCP block.
- *
- * The TOML format is intentionally simple — Codex expects:
- *
- * ```toml
- * [mcp_servers.lat]
- * command = "lat"
- * args = ["mcp"]
- * ```
- */
-function addCodexMcpServer(
+function ensureCodexMcpServer(
   root: string,
   configPath: string,
   style: LatCommandStyle,
-): void {
+): boolean {
   projectWritePath(root, configPath);
-  const cmd = styledMcpCommand(style);
+  const content = existsSync(configPath)
+    ? readFileSync(configPath, 'utf-8')
+    : '';
+  if (/^\[mcp_servers\.lat\]/m.test(content)) {
+    if (style !== 'npx') return false;
+    // The installer appends this block. In valid TOML a match at EOF
+    // cannot be inside a multiline string, which would need a closing quote.
+    const legacy =
+      /(?:^|\n)\[mcp_servers\.lat\]\r?\ncommand = "npx"\r?\nargs = \["lat\.md@latest", "mcp"\]\r?\n/;
+    const match = legacy.exec(content);
+    if (!match) return false;
+    const end = match.index + match[0].length;
+    if (end !== content.length) {
+      console.warn(
+        `  Check ${configPath} for a legacy [mcp_servers.lat] entry. If present, replace lat.md@latest with ${NPX_PACKAGE}.`,
+      );
+      return false;
+    }
+    writeProjectFile(
+      root,
+      configPath,
+      content.slice(0, match.index) +
+        match[0].replace('lat.md@latest', NPX_PACKAGE),
+    );
+    return true;
+  }
 
-  // Format args as a TOML inline array of quoted strings
+  const cmd = styledMcpCommand(style);
   const argsToml = '[' + cmd.args.map((a) => `"${a}"`).join(', ') + ']';
   const block = `[mcp_servers.lat]\ncommand = "${cmd.command}"\nargs = ${argsToml}\n`;
-
+  const separator = !content ? '' : content.endsWith('\n') ? '\n' : '\n\n';
   mkdirSync(join(configPath, '..'), { recursive: true });
-
-  if (existsSync(configPath)) {
-    let content = readFileSync(configPath, 'utf-8');
-    if (!content.endsWith('\n')) content += '\n';
-    content += '\n' + block;
-    writeProjectFile(root, configPath, content);
-  } else {
-    writeProjectFile(root, configPath, block);
-  }
+  writeProjectFile(root, configPath, content + separator + block);
+  return true;
 }
 
 // ── Template file helpers ─────────────────────────────────────────────
@@ -775,7 +772,7 @@ async function setupClaudeCode(
   );
 
   const mcpPath = join(root, '.mcp.json');
-  if (hasMcpServer(root, mcpPath, 'mcpServers')) {
+  if (hasMcpServer(root, mcpPath, 'mcpServers', style)) {
     console.log(styleText('green', '  MCP server') + ' already configured');
   } else {
     addMcpServer(root, mcpPath, 'mcpServers', style);
@@ -869,7 +866,7 @@ async function setupCursor(
   );
 
   const mcpPath = join(root, '.cursor', 'mcp.json');
-  if (hasMcpServer(root, mcpPath, 'mcpServers')) {
+  if (hasMcpServer(root, mcpPath, 'mcpServers', style)) {
     console.log(styleText('green', '  MCP server') + ' already configured');
   } else {
     addMcpServer(root, mcpPath, 'mcpServers', style);
@@ -926,7 +923,7 @@ async function setupCopilot(
   );
 
   const mcpPath = join(root, '.vscode', 'mcp.json');
-  if (hasMcpServer(root, mcpPath, 'servers')) {
+  if (hasMcpServer(root, mcpPath, 'servers', style)) {
     console.log(styleText('green', '  MCP server') + ' already configured');
   } else {
     addMcpServer(root, mcpPath, 'servers', style);
@@ -1104,10 +1101,9 @@ async function setupCodex(
   );
 
   const mcpPath = join(root, '.codex', 'config.toml');
-  if (hasCodexMcpServer(root, mcpPath)) {
+  if (!ensureCodexMcpServer(root, mcpPath, style)) {
     console.log(styleText('green', '  MCP server') + ' already configured');
   } else {
-    addCodexMcpServer(root, mcpPath, style);
     console.log(
       styleText('green', '  MCP server') + ' registered in .codex/config.toml',
     );
@@ -1604,7 +1600,7 @@ export async function initCmd(
       const styleOptions: SelectOption[] = [
         { label: 'lat', value: 'global' },
         { label: localBin, value: 'local' },
-        { label: 'npx lat.md@latest', value: 'npx' },
+        { label: latBinString('npx'), value: 'npx' },
       ];
       const styleChoice = await selectMenu(
         styleOptions,
@@ -1853,7 +1849,8 @@ export async function initCmd(
         appendTemplateSection,
         writeTemplateFile,
         ensureGitignored,
-        hasMcpServer,
+        hasMcpServer: (root, path, key) =>
+          hasMcpServer(root, path, key, commandStyle),
         addMcpServer,
       });
     }

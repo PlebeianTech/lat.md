@@ -313,6 +313,20 @@ it('returns advisory context for the native read hooks and leaves shell calls al
   ).toContain(hint);
   expect(
     hook('codex', 'PostToolUse', {
+      session_id: cwd + 'text',
+      tool_name: 'mcp__filesystem__read_text_file',
+      tool_input: { path: file, head: 3 },
+    }).hookSpecificOutput.additionalContext,
+  ).toContain(hint);
+  expect(
+    hook('codex', 'PostToolUse', {
+      session_id: cwd + 'other',
+      tool_name: 'mcp__filesystem__read_text_file_metadata',
+      tool_input: { path: file, head: 3 },
+    }),
+  ).toEqual({});
+  expect(
+    hook('codex', 'PostToolUse', {
       tool_name: 'Bash',
       tool_input: { command: 'cat src/prefs.ts' },
     }),
@@ -327,10 +341,18 @@ it('returns advisory context for the native read hooks and leaves shell calls al
       result: 'original read output',
     }).overwriteResult,
   ).toMatch(/^original read output\n\n.*lat review/);
-  expect(
-    hook('gemini', 'AfterTool', {
-      tool_name: 'read_file',
-      tool_input: { file_path: file, offset: 2, limit: 1 },
-    }).hookSpecificOutput.additionalContext,
-  ).toContain(hint);
+  for (const [range, expected] of [
+    [{ offset: 2, limit: 1 }, hint],
+    [{ start_line: 3, end_line: 3 }, hint],
+    [{ end_line: 3 }, hint],
+    [{ start_line: 5 }, 'lat review "src/prefs.ts#clean"'],
+  ] as const) {
+    expect(
+      hook('gemini', 'AfterTool', {
+        session_id: cwd + JSON.stringify(range),
+        tool_name: 'read_file',
+        tool_input: { file_path: file, ...range },
+      }).hookSpecificOutput.additionalContext,
+    ).toContain(expected);
+  }
 });

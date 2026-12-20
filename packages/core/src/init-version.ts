@@ -9,7 +9,7 @@ import { dirname, join } from 'node:path';
  * requires users to re-run it (e.g. new hooks, generated files, MCP config, or
  * a configuration migration).
  */
-export const INIT_VERSION = 8;
+export const INIT_VERSION = 9;
 
 /**
  * Where `lat init` arranged for `lat check` to be enforced: the Git pre-commit

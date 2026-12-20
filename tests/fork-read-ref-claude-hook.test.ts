@@ -185,7 +185,8 @@ describe('Read hook wiring', () => {
         PostToolUse: [
           { matcher: 'Edit|Write|MultiEdit', ...command('PostToolUse') },
           {
-            matcher: '^(?:Read|read_file|mcp__.+__read_file)$',
+            matcher:
+              '^(?:Read|read_file|mcp__[a-zA-Z0-9_.-]+__read_(?:text_)?file)$',
             ...command('PostToolUse'),
           },
         ],
