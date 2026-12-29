@@ -82,7 +82,7 @@ function shell(
   const errorKey = error
     .slice(0, 4096)
     .match(
-      /\b(?:TS\d{3,6}|E\d{3,5}|ENOENT|EACCES|EADDRINUSE|ERR_[A-Z0-9_]{1,60})\b/,
+      /\b(?:TS\d{3,6}|E\d{3,5}|ENOENT|EACCES|ECONNREFUSED|EADDRINUSE|ERR_MODULE_NOT_FOUND)\b/,
     )?.[0];
   if (errorKey) event.subjects.push(errorKey);
   event.observation =

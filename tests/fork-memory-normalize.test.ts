@@ -158,6 +158,18 @@ it('uses structured command status and bounded identifiers, never printed outcom
     },
   });
   expect(JSON.stringify(exit)).not.toContain('secret');
+  for (const key of ['ECONNREFUSED', 'ERR_MODULE_NOT_FOUND']) {
+    expect(
+      bash('node a.js', { ...failed, error: 'Exit code 1\n' + key })
+        ?.observation,
+    ).toMatchObject({ errorKey: key });
+  }
+  expect(
+    bash('node a.js', {
+      ...failed,
+      error: 'Exit code 1\nERR_ARBITRARY_MESSAGE',
+    })?.observation,
+  ).not.toHaveProperty('errorKey');
   expect(bash('node --test a.js')?.observation).toMatchObject({
     kind: 'test',
     path: 'a.js',
