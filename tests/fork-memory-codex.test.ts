@@ -149,5 +149,9 @@ it('respects turn working directories', () => {
   command('here', 1);
   line({ type: 'turn_context', payload: { cwd: home } });
   command('elsewhere', 1);
-  expect(source().scan().map((row) => row.fact?.eventId)).toEqual(['here']);
+  expect(
+    source()
+      .scan()
+      .map((row) => row.fact?.eventId),
+  ).toEqual(['here']);
 });
