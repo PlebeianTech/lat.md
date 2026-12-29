@@ -92,3 +92,21 @@ test('purge rotates access and disable revokes it without deleting any source lo
   expect(other.valid()).toBe(true);
   expect(readdirSync(scope.dir)).not.toContain('working.db');
 });
+
+vi.mock('node:fs', async (importOriginal) => {
+  const fs = await importOriginal<typeof import('node:fs')>();
+  return { ...fs, readdirSync: vi.fn(fs.readdirSync) };
+});
+
+test('disable during purge cleanup cannot revive a revoked grant', () => {
+  enableHistory(scope, 'codex');
+  const original = historyConsent(scope, 'codex')!;
+  vi.mocked(readdirSync).mockImplementationOnce((dir, options) => {
+    disableHistory(scope, 'codex');
+    return readdirSync(dir, options);
+  });
+  const result = purgeHistory(scope, 'codex');
+  expect(original.valid()).toBe(false);
+  expect(historyConsent(scope, 'codex')).toBeNull();
+  expect(result.enabled).toBe(false);
+});

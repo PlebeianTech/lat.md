@@ -60,6 +60,13 @@ function replaceDelimiters(text: string): string {
   return text.replace(DELIMITERS, (c) => DELIMITER_REPLACEMENTS[c]);
 }
 
+// Preserve patch indentation and line boundaries in expanded history.
+export function cleanUntrustedLines(text: string): string {
+  return text
+    .replace(CONTROL_CHARS, (char) => (char === '\n' ? char : ' '))
+    .replace(HIDDEN_UNICODE, '');
+}
+
 // @lat: [[untrusted-content#Sanitization]]
 export function cleanUntrusted(text: string, maxChars = 300): string {
   let cleaned = text

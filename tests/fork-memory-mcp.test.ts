@@ -16,6 +16,7 @@ import { registerForkMcp } from '../src/fork/usage/mcp-registration.js';
 import { eventFilePath } from '../src/fork/usage/writer.js';
 import { enableHistory, disableHistory } from '../src/fork/memory/consent.js';
 import { resolveScope } from '../src/fork/memory/scope.js';
+import { clearHistoryHost } from './fork-memory-host.js';
 import { rmDirBestEffort } from './util.js';
 
 test('MCP follows CLI hits only for a trusted host and current worktree grant', async ({
@@ -30,9 +31,9 @@ test('MCP follows CLI hits only for a trusted host and current worktree grant', 
   });
   vi.stubEnv('HOME', home);
   vi.stubEnv('LAT_USAGE', '1');
+  clearHistoryHost();
   vi.stubEnv('CODEX_HOME', join(home, '.codex'));
-  vi.stubEnv('CLAUDECODE', undefined);
-  vi.stubEnv('CLAUDE_CODE_SESSION_ID', undefined);
+  vi.stubEnv('AI_AGENT', 'codex');
   vi.stubEnv('CODEX_THREAD_ID', 'thread-1');
   function project(name: string) {
     const root = join(home, name);
@@ -78,6 +79,17 @@ test('MCP follows CLI hits only for a trusted host and current worktree grant', 
     onTestFinished(() => client.close());
     return client;
   }
+  const subdir = join(cwd, 'src');
+  mkdirSync(subdir);
+  const nested = join(cwd, 'nested');
+  execFileSync('git', ['init', '-q', nested]);
+  current.mockReturnValue(nested);
+  const nestedClient = await connect();
+  const nestedTools = nestedClient.getServerCapabilities()?.tools
+    ? (await nestedClient.listTools()).tools
+    : [];
+  expect(nestedTools.some((t) => t.name.startsWith('lat_history'))).toBe(false);
+  current.mockReturnValue(subdir);
   const client = await connect();
   const { tools } = await client.listTools();
   expect(
@@ -100,6 +112,7 @@ test('MCP follows CLI hits only for a trusted host and current worktree grant', 
     expect(text).not.toContain('SECRET');
     return JSON.parse(text);
   }
+  current.mockReturnValue(cwd);
   const terms = 'TS9876';
   const raw = execFileSync(
     process.execPath,
@@ -133,6 +146,9 @@ test('MCP follows CLI hits only for a trusted host and current worktree grant', 
       })
     ).hits,
   ).toEqual([]);
+  vi.stubEnv('LAT_MEMORY', '0');
+  expect((await call(client, 'read', { id })).hits).toEqual(hits);
+  vi.stubEnv('LAT_MEMORY', '1');
   const tooWide = await client.callTool({
     name: 'lat_history_read',
     arguments: { id, before: 11 },
@@ -142,6 +158,10 @@ test('MCP follows CLI hits only for a trusted host and current worktree grant', 
   current.mockReturnValue(other.root);
   expect((await call(await connect(), 'read', { id })).hits).toEqual([]);
   current.mockReturnValue(cwd);
+  vi.stubEnv('GEMINI_CLI', '1');
+  expect((await call(await connect(), 'read', { id })).hits).toEqual([]);
+  vi.stubEnv('GEMINI_CLI', undefined);
+  vi.stubEnv('AI_AGENT', undefined);
   vi.stubEnv('CODEX_THREAD_ID', undefined);
   const anonymous = await connect();
   expect(
@@ -157,6 +177,13 @@ test('MCP follows CLI hits only for a trusted host and current worktree grant', 
   vi.stubEnv('CLAUDECODE', '1');
   vi.stubEnv('CLAUDE_CODE_SESSION_ID', 'claude-1');
   expect((await call(await connect(), 'read', { id })).hits).toEqual([]);
+  vi.stubEnv('CODEX_THREAD_ID', undefined);
+  const fromClaude = execFileSync(
+    process.execPath,
+    ['--import', 'tsx', cli, '--dir', cwd, 'history', 'read', id],
+    { encoding: 'utf8', cwd: import.meta.dirname },
+  );
+  expect(JSON.parse(fromClaude).hits).toEqual([]);
   disableHistory(scope, 'codex');
   expect((await call(client, 'read', { id })).hits).toEqual([]);
   const events = readFileSync(

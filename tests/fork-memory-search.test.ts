@@ -4,7 +4,10 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { Command } from 'commander';
 import { expect, test, vi } from 'vitest';
-import { registerHistoryCommand } from '../src/fork/memory/history-cli.js';
+import {
+  registerHistoryCommand,
+  searchInput,
+} from '../src/fork/memory/history-cli.js';
 import { eventFilePath } from '../src/fork/usage/writer.js';
 import { rmDirBestEffort } from './util.js';
 
@@ -23,6 +26,13 @@ vi.mock('../src/fork/memory/bd-history.js', () => ({
     valid: () => true,
   }),
 }));
+
+test('CLI and MCP reject unsupported search terms before querying history', () => {
+  const terms = Array(64).fill('a').join('\t');
+  expect(searchInput.terms.safeParse(terms).success).toBe(true);
+  expect(searchInput.terms.safeParse(terms + ' b').success).toBe(false);
+  expect(searchInput.terms.safeParse('a\0b').success).toBe(false);
+});
 
 test('cold search combines sources and applies filters before the limit without a graph', async ({
   onTestFinished,

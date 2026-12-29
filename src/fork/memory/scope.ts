@@ -1,3 +1,4 @@
+import { cleanUntrustedLines } from '@plebeiantech/lat.md-core/untrusted';
 import { createHash } from 'node:crypto';
 import { lstatSync, mkdirSync, realpathSync, statSync } from 'node:fs';
 import { homedir } from 'node:os';
@@ -27,6 +28,10 @@ export interface MemoryScope {
 
 function digest(...parts: string[]): string {
   return createHash('sha256').update(JSON.stringify(parts)).digest('hex');
+}
+
+export function providerKey(projectKey: string, provider: MemoryProvider) {
+  return digest(projectKey, provider);
 }
 
 function privateDirectory(dir: string, uid: number): boolean {
@@ -59,10 +64,12 @@ function recipient(key: string, identity: MemoryIdentity): string | null {
 export function resolveScope(
   path: string,
   identity: MemoryIdentity = { provider: 'cli' },
+  purpose: 'automatic' | 'history' = 'automatic',
 ): MemoryScope | null {
   try {
     if (
-      (process.env.LAT_MEMORY === '0' &&
+      (purpose === 'automatic' &&
+        process.env.LAT_MEMORY === '0' &&
         !!(identity.sessionId || identity.childId)) ||
       !isAbsolute(path) ||
       !process.getuid ||
@@ -96,7 +103,7 @@ export function resolveScope(
       !privateDirectory(dir, uid)
     )
       return null;
-    const key = digest(projectKey, identity.provider);
+    const key = providerKey(projectKey, identity.provider);
     return {
       root,
       projectKey,
@@ -115,6 +122,7 @@ export function projectPath(scope: MemoryScope, path: string): string | null {
     if (
       !path ||
       path.length > 4096 ||
+      cleanUntrustedLines(path) !== path ||
       /[\x00-\x1f\x7f\\]/.test(path) ||
       path.split('/').some((p) => p === '..' || p === '.git')
     )

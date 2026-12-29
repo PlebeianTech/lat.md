@@ -5,6 +5,7 @@ import { join } from 'node:path';
 import { Command } from 'commander';
 import { expect, test, vi } from 'vitest';
 import { registerHistoryCommand } from '../src/fork/memory/history-cli.js';
+import { clearHistoryHost } from './fork-memory-host.js';
 import { rmDirBestEffort } from './util.js';
 
 test('lat history requires a known provider and revokes its grant without a graph', async ({
@@ -16,6 +17,7 @@ test('lat history requires a known provider and revokes its grant without a grap
     vi.unstubAllEnvs();
     rmDirBestEffort(home);
   });
+  clearHistoryHost();
   vi.stubEnv('HOME', home);
   vi.stubEnv('LAT_USAGE', '1');
   const root = join(home, 'project');
@@ -58,6 +60,20 @@ test('lat history requires a known provider and revokes its grant without a grap
   });
   expect((await run('status', 'codex')).enabled).toBe(true);
   expect((await run('status', 'claude')).enabled).toBe(false);
+  for (const [key, value] of Object.entries({
+    OPENCODE: '1',
+    GEMINI_CLI: '1',
+    CURSOR_AGENT: '1',
+    AI_AGENT: 'codex',
+    CLAUDE_CODE_CHILD_SESSION: '1',
+    CLAUDE_CODE_SESSION_ID: 'session',
+    CODEX_CI: '1',
+  })) {
+    vi.stubEnv(key, value);
+    expect((await run('status', 'codex')).enabled, key).toBe(false);
+    await expect(run('purge', 'codex')).rejects.toThrow();
+    vi.stubEnv(key, undefined);
+  }
   expect((await run('disable', 'codex')).enabled).toBe(false);
   expect((await run('status', 'codex')).enabled).toBe(false);
   expect((await run('purge', 'codex')).enabled).toBe(false);

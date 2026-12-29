@@ -23,7 +23,7 @@ function catalog(scope: MemoryScope, request: HistoryRequest): HistoryResult {
   const selected =
     request.kind === 'read' ? request.id.split('_')[0] : query?.source;
   const publicOnly =
-    request.kind === 'read' ? request.publicOnly : query?.publicOnly;
+    'query' in request ? request.query.publicOnly : request.publicOnly;
   const status: HistoryStatus[] = [];
   const hits: HistoryHit[] = [];
   const grants = new Map<HistorySource, HistoryGrant>();
@@ -75,14 +75,15 @@ function catalog(scope: MemoryScope, request: HistoryRequest): HistoryResult {
   const partial = status.some(
     (s) =>
       s.state === 'unavailable' ||
+      s.state === 'partial' ||
       s.state === 'expired' ||
       s.state === 'unindexed',
   );
   return { hits: visible, sources: status, partial };
 }
 
-export function historySources(scope: MemoryScope) {
-  return catalog(scope, { kind: 'status' }).sources;
+export function historySources(scope: MemoryScope, publicOnly = false) {
+  return catalog(scope, { kind: 'status', publicOnly }).sources;
 }
 
 export function searchHistory(scope: MemoryScope, query: HistoryQuery) {

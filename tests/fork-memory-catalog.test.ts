@@ -102,6 +102,28 @@ test('disabled sources are never opened and an unavailable source gives partial 
   expect(JSON.stringify(result)).not.toMatch(/private path|history-catalog/);
 });
 
+test('a truncated index stays partial until its source refreshes completely', () => {
+  factories.git.mockReturnValueOnce({ ...git, truncated: true });
+  const result = searchHistory(scope, { source: 'git' });
+  const [hit] = result.hits;
+  expect(result.partial).toBe(true);
+  searchHistory(scope, { source: 'beads' });
+  expect(historySources(scope)).toContainEqual({
+    source: 'git',
+    state: 'partial',
+  });
+  expect(readHistory(scope, hit.id, { before: 1 })).toMatchObject({
+    partial: true,
+    hits: [hit],
+  });
+  searchHistory(scope, { source: 'git' });
+  expect(historySources(scope)).toContainEqual({
+    source: 'git',
+    state: 'ready',
+  });
+  expect(readHistory(scope, hit.id).partial).toBe(false);
+});
+
 test('scoped expansion dispatches to one source even when keys overlap', () => {
   const results = searchHistory(scope, {});
   expect(new Set(results.hits.map((h) => h.id)).size).toBe(2);

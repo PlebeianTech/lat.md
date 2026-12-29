@@ -9,6 +9,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { bdHistory } from '../src/fork/memory/bd-history.js';
+import { searchHistory } from '../src/fork/memory/catalog.js';
 import { resolveScope } from '../src/fork/memory/scope.js';
 
 let home: string, root: string, dir: string;
@@ -102,4 +103,41 @@ it('separates retained events from current snapshots', () => {
   expect(rows.find((r) => r.text?.includes('event'))?.fact).toMatchObject({
     status: 'closed',
   });
+});
+
+it('keeps snapshots and reports partial coverage when supported event export fails', () => {
+  fake(
+    undefined,
+    dir,
+    `case "$*" in *--help*) echo 'bd events export';; *) exit 1;; esac`,
+  );
+  const scope = resolveScope(root)!;
+  expect(searchHistory(scope, { source: 'beads' })).toMatchObject({
+    hits: [{ text: expect.stringContaining('snapshot') }],
+    partial: true,
+    sources: [{ source: 'beads', state: 'partial' }],
+  });
+  fake();
+  expect(searchHistory(scope, { source: 'beads' }).partial).toBe(false);
+});
+
+it('discards output from a timed-out export while retaining verified snapshots', () => {
+  const event = { seq: 1, ts, issue_id: issue.id, issue: { status: 'closed' } };
+  fake(
+    undefined,
+    dir,
+    `case "$*" in *--help*) echo 'bd events export';; *) echo '${JSON.stringify(event)}'; exec sleep 3;; esac`,
+  );
+  const provider = bdHistory(resolveScope(root)!, 1000);
+  expect(provider.scan()).toMatchObject([{ key: 'lat-abc:snapshot' }]);
+  expect(provider.truncated).toBe(true);
+});
+
+it('rejects malformed output from a successful export', () => {
+  fake(
+    undefined,
+    dir,
+    `case "$*" in *--help*) echo 'bd events export';; *) echo '{bad';; esac`,
+  );
+  expect(() => bdHistory(resolveScope(root)!).scan()).toThrow(SyntaxError);
 });

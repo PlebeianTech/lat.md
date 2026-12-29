@@ -5,28 +5,37 @@ import {
   type CommandSubject,
   commandEvidence,
   fileEvidence,
-  localDirectory,
   transcriptHistory,
 } from './codex-history.js';
 import type { HistoryGrant } from './consent.js';
+import { factId } from './facts.js';
+import type { HistoryProvider, HistoryRecord } from './history.js';
 import type { MemoryScope } from './scope.js';
 
-export function claudeHistory(scope: MemoryScope, grant: HistoryGrant | null) {
+export function claudeHistory(
+  scope: MemoryScope,
+  grant: HistoryGrant | null,
+): HistoryProvider {
   const home = process.env.CLAUDE_CONFIG_DIR ?? join(homedir(), '.claude');
   const dir = join(home, 'projects', scope.root.replace(/[^a-zA-Z0-9]/g, '-'));
-  return transcriptHistory(
+  const provider = transcriptHistory(
     scope,
     grant,
     'claude',
     dir,
     /^(?:[\w.-]+\/subagents\/)?[\w.-]+\.jsonl$/,
-    () => {
+    (_, directory) => {
       const calls = new Map<
         string,
-        { name: string; subject: CommandSubject; background: boolean }
+        {
+          name: string;
+          subject: CommandSubject;
+          background: boolean;
+          messageId?: string;
+        }
       >();
       return (row, emit) => {
-        const cwd = localDirectory(scope, row.cwd);
+        const cwd = directory(row.cwd);
         if (!cwd || !row.sessionId || !Array.isArray(row.message?.content))
           return;
         for (const part of row.message.content) {
@@ -38,6 +47,7 @@ export function claudeHistory(scope: MemoryScope, grant: HistoryGrant | null) {
             if (['Read', 'Write', 'Edit', 'Bash'].includes(name) && input)
               calls.set(key, {
                 name,
+                messageId: row.message.id,
                 subject:
                   name === 'Bash'
                     ? commandSubject(input.command)
@@ -58,7 +68,7 @@ export function claudeHistory(scope: MemoryScope, grant: HistoryGrant | null) {
             const exit = call.background
               ? null
               : code
-                ? Number(code)
+                ? Number(code) || null
                 : part.is_error === false
                   ? 0
                   : null;
@@ -67,13 +77,48 @@ export function claudeHistory(scope: MemoryScope, grant: HistoryGrant | null) {
               row.agentId,
               id,
               commandEvidence(scope, cwd, call.subject, id, exit, text),
+              [cwd],
+              call.messageId,
             );
           } else if (!part.is_error) {
             const file = fileEvidence(scope, cwd, call.subject.path, id);
-            if (file) emit(row.sessionId, row.agentId, id, file);
+            emit(row.sessionId, row.agentId, id, file, [cwd], call.messageId);
           }
         }
       };
     },
   );
+  // Child transcripts may replay an earlier call under a different agent ID.
+  // Keep the previous source reference when a copy appears later.
+  const preferred = new Map<string, string>();
+  return {
+    ...provider,
+    get truncated() {
+      return provider.truncated;
+    },
+    restore(rows) {
+      provider.restore!(rows);
+      for (const row of rows)
+        if (row.execution) preferred.set(row.execution, row.key);
+    },
+    scan() {
+      const rows = provider.scan();
+      const executions = new Map<string, HistoryRecord[]>();
+      for (const row of rows) {
+        const group = executions.get(row.execution!) ?? [];
+        group.push(row);
+        executions.set(row.execution!, group);
+      }
+      return Array.from(executions, ([execution, group]) => {
+        const original =
+          group.find((row) => row.key === preferred.get(execution)) ?? group[0];
+        preferred.set(execution, original.key);
+        const { copies: previous, ...record } = original;
+        const copies = group
+          .filter((row) => row !== original)
+          .map((row) => factId(row.fact!));
+        return copies.length ? { ...record, copies } : record;
+      });
+    },
+  };
 }

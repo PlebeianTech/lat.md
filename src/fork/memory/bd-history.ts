@@ -21,6 +21,7 @@ function store(root: string) {
 }
 
 export function bdHistory(scope: MemoryScope, timeout = 2500): HistoryProvider {
+  let truncated = false;
   const descriptions = new Map<string, string>();
   let cached:
     | { dir: string; fingerprint: string; rows: HistoryRecord[] }
@@ -116,23 +117,31 @@ export function bdHistory(scope: MemoryScope, timeout = 2500): HistoryProvider {
       );
       current.add(issue.id);
     }
-    const help = run(dir, ['events', 'export', '--help'], deadline);
-    if (help?.includes('bd events export')) {
-      const events = run(dir, ['events', 'export'], deadline);
-      for (const line of events?.split('\n') ?? []) {
-        if (!line.trim()) continue;
-        const event = JSON.parse(line);
-        if (!current.has(event.issue_id) || !event.issue?.status) continue;
-        if (!Number.isSafeInteger(event.seq) || event.seq <= 0)
-          throw new Error('Invalid Beads event');
-        add(event.issue_id, event.issue.status, event.ts, event.seq);
-      }
+    let events: string | null = '';
+    try {
+      const help = run(dir, ['events', 'export', '--help'], deadline);
+      if (help?.includes('bd events export'))
+        events = run(dir, ['events', 'export'], deadline);
+    } catch {
+      events = null;
+    }
+    truncated = events === null;
+    for (const line of events?.split('\n') ?? []) {
+      if (!line.trim()) continue;
+      const event = JSON.parse(line);
+      if (!current.has(event.issue_id) || !event.issue?.status) continue;
+      if (!Number.isSafeInteger(event.seq) || event.seq <= 0)
+        throw new Error('Invalid Beads event');
+      add(event.issue_id, event.issue.status, event.ts, event.seq);
     }
     cached = { dir, rows, fingerprint: beadsDirFingerprint(dir) };
     return rows;
   }
   return {
     source: 'beads',
+    get truncated() {
+      return truncated;
+    },
     status() {
       try {
         const deadline = Date.now() + timeout;

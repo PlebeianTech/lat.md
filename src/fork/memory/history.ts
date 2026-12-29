@@ -1,3 +1,4 @@
+import { cleanUntrustedLines } from '@plebeiantech/lat.md-core/untrusted';
 import { createHash } from 'node:crypto';
 import { existsSync } from 'node:fs';
 import { basename, join } from 'node:path';
@@ -16,6 +17,7 @@ export type HistoryState =
   | 'unavailable'
   | 'expired'
   | 'empty'
+  | 'partial'
   | 'unindexed'
   | 'ready';
 
@@ -27,15 +29,19 @@ export interface HistoryRecord {
   files?: string[];
   error?: string;
   group?: string;
+  execution?: string;
   offset?: number;
   fact?: Fact;
+  copies?: string[];
 }
 
 export interface HistoryProvider {
   source: HistorySource;
   status(): HistoryState;
+  restore?(previous: HistoryRecord[]): void;
   scan(): HistoryRecord[];
-  valid(record: HistoryRecord, deadline: number): boolean;
+  readonly truncated?: boolean;
+  valid(record: HistoryRecord, deadline: number, hook?: boolean): boolean;
   read?(record: HistoryRecord): string;
 }
 
@@ -46,6 +52,7 @@ export interface HistoryQuery {
   until?: number;
   file?: string;
   error?: string;
+  passesOnly?: boolean;
   limit?: number;
   publicOnly?: boolean;
 }
@@ -56,6 +63,7 @@ export interface HistoryHit {
   observedAt: number;
   text: string;
   fact?: Fact;
+  copies?: string[];
 }
 export interface HistoryStatus {
   source: HistorySource;
@@ -76,7 +84,7 @@ export type HistoryRequest =
       after?: number;
       publicOnly?: boolean;
     }
-  | { kind: 'status' };
+  | { kind: 'status'; publicOnly?: boolean };
 interface SourceResult {
   hits: HistoryHit[];
   state: HistoryState;
@@ -131,6 +139,16 @@ function recordForIndex(
     revision,
     observedAt,
     fact,
+    ...(source === 'claude' &&
+      record.execution &&
+      /^[a-f0-9]{64}$/.test(record.execution) && {
+        execution: record.execution,
+      }),
+    ...(source === 'claude' &&
+      Array.isArray(record.copies) &&
+      record.copies.every(
+        (id) => typeof id === 'string' && /^[a-f0-9]{64}$/.test(id),
+      ) && { copies: record.copies }),
     files: 'path' in fact && fact.path ? [fact.path] : [],
     error: fact.kind === 'exit' ? fact.errorKey : undefined,
     text: JSON.stringify(fact),
@@ -167,11 +185,12 @@ function dropRow(db: MemoryDb, id: string) {
   db.prepare('DELETE FROM records WHERE id=?').run(id);
 }
 
-// Reconcile one complete adapter snapshot. Only changed records reach the FTS writer.
+// Reconcile one adapter snapshot. Only changed records reach the FTS writer.
 function refresh(
   db: MemoryDb,
   source: HistorySource,
   rows: Map<string, HistoryRecord>,
+  truncated: boolean,
 ) {
   db.exec(`CREATE TABLE IF NOT EXISTS records(
     id TEXT UNIQUE, source TEXT, at INTEGER, subject TEXT, position INTEGER,
@@ -180,14 +199,30 @@ function refresh(
     CREATE INDEX IF NOT EXISTS failures ON records(source,error,at DESC,id);
     CREATE INDEX IF NOT EXISTS context ON records(source,subject,position,id);
     CREATE VIRTUAL TABLE IF NOT EXISTS terms USING fts5(content);
-    CREATE TABLE IF NOT EXISTS indexed(source TEXT PRIMARY KEY)`);
+    CREATE TABLE IF NOT EXISTS indexed(source TEXT PRIMARY KEY, truncated INTEGER)`);
+  if (
+    !db
+      .prepare('PRAGMA table_info(indexed)')
+      .all()
+      .some((row) => row.name === 'truncated')
+  )
+    db.exec('ALTER TABLE indexed ADD COLUMN truncated INTEGER');
   const old = db
     .prepare('SELECT id,body FROM records WHERE source=?')
     .all(source);
+  const update = db.prepare('UPDATE records SET body=? WHERE id=?');
   for (const { id, body } of old) {
     const key = String(id);
-    if (JSON.stringify(rows.get(key)) === body) rows.delete(key);
-    else dropRow(db, key);
+    const row = rows.get(key);
+    const next = JSON.stringify(row);
+    // Private IDs bind all searchable fields. An append changes only the checkpoint.
+    if (row && next !== body && (source === 'codex' || source === 'claude'))
+      update.run(next, key);
+    else if (next !== body) {
+      dropRow(db, key);
+      continue;
+    }
+    rows.delete(key);
   }
   const insert = db.prepare('INSERT INTO records VALUES(?,?,?,?,?,?,?)');
   const index = db.prepare('INSERT INTO terms(rowid,content) VALUES(?,?)');
@@ -206,10 +241,17 @@ function refresh(
       [row.text, row.error, ...(row.files ?? [])].join(' '),
     );
   }
-  db.prepare('INSERT OR IGNORE INTO indexed VALUES(?)').run(source);
+  db.prepare(
+    'INSERT OR REPLACE INTO indexed(source,truncated) VALUES(?,?)',
+  ).run(source, Number(truncated));
 }
 
-function matches(db: MemoryDb, source: HistorySource, q: HistoryQuery) {
+function matches(
+  db: MemoryDb,
+  source: HistorySource,
+  q: HistoryQuery,
+  hook: boolean,
+) {
   const where = ['source=?', 'at BETWEEN ? AND ?'];
   const values: (string | number)[] = [
     source,
@@ -220,6 +262,10 @@ function matches(db: MemoryDb, source: HistorySource, q: HistoryQuery) {
     where.push('error=?');
     values.push(q.error);
   }
+  if (q.passesOnly)
+    where.push(
+      "(json_extract(body,'$.fact.exitCode')=0 OR json_extract(body,'$.fact.outcome')='pass')",
+    );
   if (q.file !== undefined) {
     where.push("EXISTS(SELECT 1 FROM json_each(body,'$.files') WHERE value=?)");
     values.push(q.file);
@@ -233,11 +279,11 @@ function matches(db: MemoryDb, source: HistorySource, q: HistoryQuery) {
       terms.map((t) => '"' + t.replaceAll('"', '""') + '"').join(' AND '),
     );
   }
-  return db
-    .prepare(
-      `SELECT id,body FROM records WHERE ${where.join(' AND ')} ORDER BY at DESC,id LIMIT ?`,
-    )
-    .all(...values, historyLimit(q.limit));
+  const sql = `SELECT id,body FROM records WHERE ${where.join(' AND ')} ORDER BY at DESC,id`;
+  // Hook lookups can encounter stale snapshots. Count only validated hits.
+  if (hook)
+    return historyLimit(q.limit) ? db.prepare(sql).iterate(...values) : [];
+  return db.prepare(sql + ' LIMIT ?').all(...values, historyLimit(q.limit));
 }
 
 function context(
@@ -309,6 +355,30 @@ export function querySource(
     const rows = new Map<string, HistoryRecord>();
     if (request.kind === 'search') {
       if (grant && !grant.valid()) return empty('disabled');
+      if (grant && provider.restore && existsSync(path)) {
+        const previous = withDb(
+          scope,
+          deadline,
+          (db) => {
+            const saved = db
+              .prepare('SELECT id,body FROM records WHERE source=? LIMIT 50000')
+              .all(source);
+            return saved.map(({ id, body }) => {
+              const row = recordForIndex(
+                scope,
+                source,
+                JSON.parse(String(body)),
+                grant,
+              );
+              if (opaqueId(scope, source, row, grant) !== id)
+                throw new Error('Invalid checkpoint');
+              return row;
+            });
+          },
+          basename(path),
+        );
+        provider.restore(previous ?? []);
+      }
       const snapshot = provider.scan();
       if (snapshot.length > 50000) return empty('unavailable');
       for (const row of snapshot) {
@@ -325,35 +395,47 @@ export function querySource(
         if (request.kind === 'search') {
           transaction(db, () => {
             if (grant && !grant.valid()) throw new Error('Revoked');
-            refresh(db, source, rows);
+            refresh(db, source, rows, !!provider.truncated);
             if (grant && !grant.valid()) throw new Error('Revoked');
           });
         }
-        if (!db.prepare('SELECT 1 FROM indexed WHERE source=?').get(source))
-          return empty('unindexed');
+        const index = db
+          .prepare('SELECT * FROM indexed WHERE source=?')
+          .get(source);
+        if (!index) return empty('unindexed');
         const populated = !!db
           .prepare('SELECT 1 FROM records WHERE source=?')
           .get(source);
-        if (request.kind === 'status')
-          return empty(populated ? 'ready' : 'empty');
+        let state: HistoryState = index.truncated
+          ? 'partial'
+          : populated
+            ? 'ready'
+            : 'empty';
+        if (request.kind === 'status') return empty(state);
         const candidates =
           request.kind === 'read'
             ? context(db, source, request)
-            : matches(db, source, request.query);
+            : matches(db, source, request.query, hook);
+        const limit = hook ? historyLimit(request.query.limit) : Infinity;
         const hits: HistoryHit[] = [];
-        let state: HistoryState = populated ? 'ready' : 'empty';
         for (const { id, body } of candidates) {
           if (Date.now() >= deadline) return empty('unavailable');
-          const record = recordForIndex(
-            scope,
-            source,
-            JSON.parse(String(body)),
-            grant,
-          );
+          let record: HistoryRecord | undefined;
+          try {
+            record = recordForIndex(
+              scope,
+              source,
+              JSON.parse(String(body)),
+              grant,
+            );
+          } catch {
+            // A private fact can expire independently when its project file disappears.
+          }
           if (grant && !grant.valid()) return empty('disabled');
           if (
+            !record ||
             opaqueId(scope, source, record, grant) !== id ||
-            !provider.valid(record, deadline)
+            !provider.valid(record, deadline, hook)
           ) {
             state = 'expired';
             if (!hook) transaction(db, () => dropRow(db, String(id)));
@@ -370,11 +452,15 @@ export function querySource(
             observedAt: record.observedAt,
             text: hook
               ? ''
-              : [record.text, detail?.slice(0, 8192)]
-                  .filter(Boolean)
-                  .join('\n'),
+              : cleanUntrustedLines(
+                  [record.text, detail?.slice(0, 8192)]
+                    .filter(Boolean)
+                    .join('\n'),
+                ),
             ...(record.fact && { fact: record.fact }),
+            ...(hook && record.copies && { copies: record.copies }),
           });
+          if (hits.length >= limit) break;
         }
         if (
           request.kind === 'read' &&

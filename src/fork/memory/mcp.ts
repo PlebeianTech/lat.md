@@ -1,8 +1,7 @@
 import { realpathSync } from 'node:fs';
 import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
-import { detectAgent } from '../usage/agent-detect.js';
 import { findGitEntry } from '../usage/cli-tap.js';
-import { readInput, searchInput } from './history-cli.js';
+import { historyIdentity, readInput, searchInput } from './history-cli.js';
 import { resolveScope, type MemoryScope } from './scope.js';
 import type { HistoryResult } from './history.js';
 
@@ -12,16 +11,10 @@ export function registerHistoryTools(
 ): void {
   if (!projectRoot) return;
   const root = realpathSync(projectRoot);
-  // A graph nested in another repository has no authority over that repository.
-  const worktree = findGitEntry(root);
+  // Graph discovery can walk past the Git boundary of the launch directory.
+  const worktree = findGitEntry(realpathSync(process.cwd()));
   if (worktree && worktree !== root) return;
-  const { agent, sessionId } = detectAgent();
-  const provider = agent.value;
-  const identity =
-    (provider === 'codex' || provider === 'claude') &&
-    !(process.env.CLAUDECODE === '1' && process.env.CODEX_THREAD_ID)
-      ? ({ provider, sessionId: sessionId.value } as const)
-      : undefined;
+  const identity = historyIdentity();
 
   async function run(
     operation: (
@@ -30,7 +23,7 @@ export function registerHistoryTools(
     ) => Promise<HistoryResult>,
   ) {
     try {
-      const scope = resolveScope(root, identity);
+      const scope = resolveScope(root, identity, 'history');
       if (!scope || scope.root !== root) throw new Error();
       const result = await operation(scope, !scope.recipient);
       return {

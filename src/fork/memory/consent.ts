@@ -1,5 +1,14 @@
 import { randomBytes } from 'node:crypto';
-import { lstatSync, readdirSync, unlinkSync, writeFileSync } from 'node:fs';
+import {
+  closeSync,
+  constants,
+  fstatSync,
+  lstatSync,
+  openSync,
+  readdirSync,
+  unlinkSync,
+  writeFileSync,
+} from 'node:fs';
 import { join } from 'node:path';
 import { readRegularFile } from '../usage/enabled.js';
 import { resolveScope, type MemoryScope } from './scope.js';
@@ -78,20 +87,43 @@ export function enableHistory(scope: MemoryScope, provider: PrivateSource) {
   };
 }
 
+function rotateGrant(path: string, previous: string) {
+  // Rotate only an existing grant. A concurrent unlink makes this descriptor
+  // anonymous, so even a delayed write cannot undo a successful disable.
+  const fd = openSync(
+    path,
+    constants.O_WRONLY | constants.O_NOFOLLOW | constants.O_NONBLOCK,
+  );
+  try {
+    const stat = fstatSync(fd);
+    if (!stat.isFile() || stat.nlink !== 1 || generationAt(path) !== previous)
+      throw new Error('History permission changed');
+    writeFileSync(fd, randomBytes(16).toString('hex'));
+  } finally {
+    closeSync(fd);
+  }
+}
+
 function clearHistory(
   scope: MemoryScope,
   provider: PrivateSource,
   purge: boolean,
 ) {
   const path = marker(scope, provider);
-  const enabled = generationAt(path) !== null;
-  // Revoke first. Even if removal fails, old handles can never use the next index.
-  if (enabled) unlinkSync(path);
+  const previous = generationAt(path);
+  if (previous) {
+    if (purge) {
+      rotateGrant(path, previous);
+    } else unlinkSync(path);
+  }
   const derived = new RegExp(
-    `^history-${provider}-[a-f0-9]{32}\\.db(?:-wal|-shm|-journal)?$`,
+    `^history-${provider}-([a-f0-9]{32})\\.db(?:-wal|-shm|-journal)?$`,
   );
-  for (const name of readdirSync(scope.dir)) {
-    if (derived.test(name)) {
+  const names = readdirSync(scope.dir);
+  const active = generationAt(path);
+  for (const name of names) {
+    const generation = derived.exec(name)?.[1];
+    if (generation && generation !== active) {
       try {
         unlinkSync(join(scope.dir, name));
       } catch (error) {
@@ -99,9 +131,8 @@ function clearHistory(
       }
     }
   }
-  if (purge && enabled) enableHistory(scope, provider);
   return {
-    enabled: purge && enabled,
+    enabled: active !== null,
     message: purge
       ? 'History index purged. Source logs retained.'
       : 'History disabled and index removed. Source logs retained.',

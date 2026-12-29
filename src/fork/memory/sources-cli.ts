@@ -8,9 +8,9 @@ export function registerSourcesCommand(program: Command): void {
       'List local history sources and index states without refreshing',
     )
     .action(() =>
-      printHistory(program, async (scope) => {
+      printHistory(program, async (scope, publicOnly) => {
         const { historySources } = await import('./catalog.js');
-        return historySources(scope);
+        return historySources(scope, publicOnly);
       }),
     );
 }

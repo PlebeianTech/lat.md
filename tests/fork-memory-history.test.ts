@@ -1,5 +1,6 @@
 import {
   existsSync,
+  writeFileSync,
   mkdirSync,
   mkdtempSync,
   readFileSync,
@@ -114,6 +115,26 @@ test('context uses source order and never crosses groups', () => {
   ]);
 });
 
+test('expires a deleted private neighbor without hiding a valid target', () => {
+  provider.source = 'codex';
+  enableHistory(scope, 'codex');
+  for (const record of records) {
+    const path = record.key + '.ts';
+    writeFileSync(join(scope.root, path), 'x');
+    record.fact = makeFact(scope, record.key, record.observedAt, {
+      kind: 'file',
+      path,
+      revision: '123abcd',
+    })!;
+  }
+  const [last, target, first] = search().hits;
+  rmSync(join(scope.root, 'one.ts'));
+  expect(read(target.id, 1, 1)).toMatchObject({
+    state: 'expired',
+    hits: [target, last],
+  });
+  expect(read(first.id)).toMatchObject({ state: 'expired', hits: [] });
+});
 test('private storage retains only validated fields and checks consent during scan and read', () => {
   const fact = makeFact(scope, 'event', Date.now(), {
     kind: 'exit',
@@ -162,3 +183,17 @@ test('an unavailable source cannot expand a saved hit even if the old offset is 
   provider.status = () => 'unavailable';
   expect(read(hit.id)).toEqual({ state: 'unavailable', hits: [] });
 });
+
+test.each(['git', 'beads'] as const)(
+  'cleans %s subjects and expanded evidence without flattening lines',
+  (source) => {
+    provider.source = source;
+    records[0].text = 'alpha\u009b31m\u202eone';
+    provider.read = () => 'patch\n+  left\u009b\u2066right';
+    const [hit] = search({ terms: 'alpha', file: 'one.ts' }).hits;
+    expect(hit.text).toBe('alpha 31mone');
+    expect(read(hit.id).hits[0].text).toBe(
+      'alpha 31mone\npatch\n+  left right',
+    );
+  },
+);
