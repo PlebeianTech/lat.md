@@ -25,6 +25,28 @@ function privateFiles(file: string): boolean {
   });
 }
 
+// Two first opens can both hold read locks while upgrading the journal.
+// SQLite can fail that upgrade immediately, even with a busy timeout.
+function enableWal(db: MemoryDb, deadline: number): boolean {
+  for (let attempt = 0; Date.now() < deadline; attempt++) {
+    try {
+      return (
+        db.prepare('PRAGMA journal_mode=WAL').get()?.journal_mode === 'wal'
+      );
+    } catch (error) {
+      if ((error as { errcode?: number }).errcode !== 5 || attempt >= 4)
+        throw error;
+      Atomics.wait(
+        new Int32Array(new SharedArrayBuffer(4)),
+        0,
+        0,
+        Math.min(2 ** attempt, deadline - Date.now()),
+      );
+    }
+  }
+  return false;
+}
+
 export function withDb<T>(
   scope: MemoryScope,
   deadline: number,
@@ -57,8 +79,7 @@ export function withDb<T>(
       db.exec(`PRAGMA busy_timeout=${timeout}; PRAGMA trusted_schema=OFF`);
       const version = db.prepare('PRAGMA user_version').get()?.user_version;
       if (version !== 0 && version !== 1) return null;
-      if (db.prepare('PRAGMA journal_mode=WAL').get()?.journal_mode !== 'wal')
-        return null;
+      if (!enableWal(db, deadline)) return null;
       if (version === 0) db.exec('PRAGMA user_version=1');
       if (Date.now() >= deadline) return null;
       return fn(db);
