@@ -180,3 +180,51 @@ it('can reach an earlier match behind a full page of self echoes', () => {
   }
   expect(read(b).items.map((item) => item.id)).toEqual([first.id]);
 });
+
+it('revalidates an older failure independently of the ordinary delivery page', () => {
+  db.exec('PRAGMA synchronous=OFF');
+  const prior = publish('failure', {
+    kind: 'exit',
+    path: 'a.ts',
+    revision: '123abcd',
+    exitCode: 1,
+    errorKey: 'ENOENT',
+  });
+  trackInterests(db, b, ['a.ts'], now);
+  for (let i = 0; i < 500; i++) change('later' + i);
+  expect(read(b, [{ ...prior, trigger: 'next' }]).items[0].id).toBe(prior.id);
+});
+
+it('suppresses acknowledged sibling failures on ordinary reads but allows new triggers', () => {
+  const prior = publish('failure', {
+    kind: 'exit',
+    path: 'a.ts',
+    revision: '123abcd',
+    exitCode: 1,
+    errorKey: 'ENOENT',
+  });
+  trackInterests(db, b, ['a.ts'], now);
+  const first = read(b, [{ ...prior, trigger: 'next' }]);
+  acknowledgeDelivery(db, b, first.token, [prior.id]);
+  expect(read(b).items).toEqual([]);
+  expect(read(b, [{ ...prior, trigger: 'later' }]).items).toHaveLength(1);
+});
+
+it.each(['removed', 'export function run() {return 1}'])(
+  'reaches older evidence behind a whole page of stale symbols after edit to %s',
+  (text) => {
+    db.exec('PRAGMA synchronous=OFF');
+    const first = change('first');
+    trackInterests(db, b, ['a.ts'], now);
+    const revision = fileRevision(a, 'a.ts')!;
+    for (let i = 0; i < 500; i++)
+      publish('stale' + i, {
+        kind: 'symbol',
+        path: 'a.ts',
+        symbol: 'run',
+        revision,
+      });
+    writeFileSync(join(a.root, 'a.ts'), text);
+    expect(read(b).items.map((item) => item.id)).toEqual([first.id]);
+  },
+);

@@ -12,6 +12,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 
+import { clearHistoryHost } from './fork-memory-host.js';
 import { lookupReview } from '../src/fork/memory/review.js';
 import { resolveScope } from '../src/fork/memory/scope.js';
 
@@ -19,6 +20,7 @@ let root: string;
 let home: string;
 let session: string;
 beforeEach(() => {
+  clearHistoryHost();
   home = realpathSync(mkdtempSync(join(tmpdir(), 'gliary-dispatch-')));
   root = join(home, 'repo');
   session = randomUUID();
@@ -98,7 +100,6 @@ async function hook(
 }
 
 it('keeps edit reminders, delivers to interested siblings at their next verified boundary and deduplicates', async () => {
-  await cacheReview('claude');
   const file_path = join(root, 'api.ts');
   const other = { file_path: join(root, 'other.ts') };
   const first = await hook('B', 'Read', { file_path });
@@ -120,10 +121,61 @@ it('keeps edit reminders, delivers to interested siblings at their next verified
   expect(await hook('B', 'Bash', { command: 'cat api.ts' })).toBe('');
   expect(await hook('B', 'Read', other)).toContain('file changed "api.ts"');
   expect(await hook('B', 'Read', { file_path })).toBe('');
-  expect(await hook('D', 'Read', { file_path })).toContain(
-    'file changed "api.ts"',
+  const late = await hook('D', 'Read', { file_path });
+  expect(late).toContain('file changed "api.ts"');
+  expect(late).toContain('lat.md/rules#Rules');
+  expect(late).toContain('lat.md/tests/api#API test');
+  expect(late.indexOf('file changed')).toBeLessThan(
+    late.indexOf('lat.md/rules'),
   );
+  expect(await hook('D', 'Read', { file_path })).toBe('');
 }, 60000);
+
+it('refreshes evidence after the same reader has consumed the reminder', async () => {
+  const read = () => hook('A', 'Read', { file_path: join(root, 'api.ts') });
+  expect(await read()).toContain('lat.md/rules#Rules');
+  expect(await read()).toBe('');
+  writeFileSync(
+    join(root, 'lat.md', 'rules.md'),
+    '# Updated\n\nSee [[api.ts#run]].\n',
+  );
+  const refreshed = await read();
+  expect(refreshed).toContain('lat.md/rules#Updated');
+  expect(refreshed).toContain('lat review "api.ts#run"');
+  expect(refreshed).not.toContain('lat.md/rules#Rules');
+  expect(refreshed).not.toContain('lat.md/tests/api#API test');
+}, 30000);
+
+it('delivers source edits when a reader opens a directly linked document', async () => {
+  writeFileSync(join(root, 'lat.md', 'other.md'), '# Other\n\nUnlinked.\n');
+  await cacheReview('claude');
+  const file_path = join(root, 'api.ts');
+  await hook(
+    'A',
+    'Edit',
+    { file_path },
+    { tool_response: { filePath: file_path } },
+  );
+  expect(await hook('B', 'Read', { file_path: 'lat.md/other.md' })).toBe('');
+  const text = await hook(
+    'B',
+    'Read',
+    { file_path: 'lat.md/rules.md' },
+    {
+      tool_response: { content: 'SECRET TOOL OUTPUT' },
+    },
+  );
+  expect(text).toContain('file changed "api.ts"');
+  expect(text).not.toMatch(/SECRET|See |lat review/);
+}, 30000);
+
+it('keeps ordinary review advice and skips memory under an opposite host', async () => {
+  await cacheReview('claude');
+  vi.stubEnv('CODEX_THREAD_ID', 'other');
+  const text = await hook('A', 'Read', { file_path: join(root, 'api.ts') });
+  expect(text).toContain('lat review "api.ts#run"');
+  expect(text).not.toContain('lat.md/rules#Rules');
+}, 30000);
 
 it('reports a previous Claude failure and skips an interrupted tool', async () => {
   const command = { command: 'node api.ts' };
@@ -150,7 +202,6 @@ it('supports verified Codex MCP reads and skips shell payloads with no exit meta
   expect(await hook('A', 'Bash', { command: 'cat api.ts' }, {}, 'codex')).toBe(
     '',
   );
-  await cacheReview('codex');
   const text = await hook(
     'A',
     'mcp__sample__read_file',

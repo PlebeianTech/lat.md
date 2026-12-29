@@ -108,6 +108,14 @@ interface Range {
 export function readFacts(
   db: MemoryDb,
   scope: MemoryScope,
+  range: Range = {},
+): JournalEntry[] {
+  return readFactPage(db, scope, range).entries;
+}
+
+export function readFactPage(
+  db: MemoryDb,
+  scope: MemoryScope,
   {
     now = Date.now(),
     after = 0,
@@ -115,16 +123,18 @@ export function readFacts(
     since = 0,
     subjects,
     limit = 100,
-  }: Range = {},
-): JournalEntry[] {
+  }: Range,
+  deadline = Infinity,
+) {
   if (
     !scope.recipient ||
     ![now, after, before, since, limit].every(Number.isSafeInteger) ||
     limit <= 0 ||
     subjects?.length === 0
   )
-    return [];
+    return { entries: [], next: null };
   initialize(db);
+  const pageSize = Math.min(500, limit);
   const keys = subjects?.slice(0, 512) ?? [];
   const placeholders = keys.map(() => '?').join(',');
   const match = keys.length
@@ -134,16 +144,75 @@ export function readFacts(
     .prepare(
       `SELECT * FROM observations WHERE scope=? AND seq>? AND seq<? AND observed>=? AND observed<=? AND expires>? ${match} ORDER BY seq DESC LIMIT ?`,
     )
+    .all(scope.key, after, before, since, now, now, ...keys, ...keys, pageSize);
+  const entries: JournalEntry[] = [];
+  for (const row of rows) {
+    if (Date.now() >= deadline) break;
+    const entry = decode(scope, row, now);
+    if (entry) entries.push(entry);
+  }
+  // Even a full page of invalid rows can have older matches.
+  const next = rows.length === pageSize ? Number(rows.at(-1)!.seq) : null;
+  return { entries, next };
+}
+
+export function readFact(
+  db: MemoryDb,
+  scope: MemoryScope,
+  id: string,
+  now = Date.now(),
+): JournalEntry | null {
+  if (!scope.recipient) return null;
+  initialize(db);
+  const row = db
+    .prepare('SELECT * FROM observations WHERE scope=? AND id=?')
+    .get(scope.key, id);
+  return row ? decode(scope, row, now) : null;
+}
+
+export function failureHistory(
+  db: MemoryDb,
+  scope: MemoryScope,
+  trigger: Fact,
+  error: string,
+  path?: string,
+) {
+  const now = Date.now();
+  const current = readFact(db, scope, factId(trigger), now);
+  const before = current?.seq ?? Number.MAX_SAFE_INTEGER;
+  const until = current?.fact.observedAt ?? now;
+  const rows = db
+    .prepare(
+      `SELECT * FROM observations
+    WHERE scope=? AND seq<? AND observed<=? AND expires>?
+      AND subject=? AND secondary IS ?
+      AND CASE WHEN json_valid(payload) THEN
+        json_extract(payload,'$.errorKey')=? AND json_extract(payload,'$.exitCode')>0 END
+    ORDER BY seq DESC LIMIT 64`,
+    )
     .all(
       scope.key,
-      after,
       before,
-      since,
+      until,
       now,
-      now,
-      ...keys,
-      ...keys,
-      Math.min(500, limit),
+      path ?? error,
+      path ? error : null,
+      error,
     );
-  return rows.flatMap((row) => decode(scope, row, now) ?? []);
+  if (path) {
+    const pass = db
+      .prepare(
+        `SELECT * FROM observations
+      WHERE scope=? AND seq<? AND observed<=? AND expires>? AND subject=?
+        AND CASE WHEN json_valid(payload) THEN
+          json_extract(payload,'$.exitCode')=0 OR json_extract(payload,'$.outcome')='pass' END
+      ORDER BY observed DESC, seq DESC LIMIT 1`,
+      )
+      .get(scope.key, before, until, now, path);
+    if (pass) rows.push(pass);
+  }
+  return {
+    until,
+    journal: rows.flatMap((row) => decode(scope, row, now) ?? []),
+  };
 }

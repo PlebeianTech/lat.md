@@ -6,7 +6,7 @@ import { truncateToUtf8Bytes } from '../../cli/fork-prompt-search.js';
 import type { Evidence } from './delivery.js';
 import type { Fact } from './facts.js';
 
-function describe(fact: Fact): string {
+function describe(fact: Fact, historical: boolean): string {
   if (
     'revision' in fact &&
     fact.revision !== undefined &&
@@ -46,7 +46,8 @@ function describe(fact: Fact): string {
     case 'test':
       if (!['pass', 'fail', 'skip', 'unknown'].includes(fact.outcome))
         return '';
-      return `test ${fact.outcome} ${quoteUntrusted(fact.path)} @${fact.revision.slice(0, 12)}`;
+      // Transcript test digests identify executions, not file contents.
+      return `test ${fact.outcome} ${quoteUntrusted(fact.path)}${historical ? '' : ' @' + fact.revision.slice(0, 12)}`;
   }
 }
 
@@ -64,7 +65,7 @@ function line(item: Evidence): string {
   }
   const { fact, historyId } = item;
   if (historyId && !item.authorized?.()) return '';
-  const description = describe(fact);
+  const description = describe(fact, !!historyId);
   if (
     !description ||
     !['codex', 'claude', 'beads', 'git'].includes(fact.provider) ||

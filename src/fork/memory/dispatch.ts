@@ -1,4 +1,5 @@
 import type { PostToolUseInput } from '../../cli/comment-reminder.js';
+import { hostAllows } from './history-cli.js';
 import { normalizeEvent } from './normalize.js';
 
 type Host = 'claude' | 'codex';
@@ -19,6 +20,7 @@ export async function dispatchMemory(
       typeof input !== 'object' ||
       !('hook_event_name' in input) ||
       input.hook_event_name !== hook ||
+      !hostAllows(provider) ||
       Date.now() >= deadline
     )
       return empty;

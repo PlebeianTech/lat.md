@@ -28,20 +28,36 @@ function record(value: unknown): value is Record<string, unknown> {
   return !!value && typeof value === 'object' && !Array.isArray(value);
 }
 
-function subject(scope: MemoryScope, cwd: string, value: unknown) {
+function subject(
+  scope: MemoryScope,
+  cwd: string,
+  value: unknown,
+  read = false,
+) {
   if (typeof value !== 'string' || !value || value.split('/').includes('..'))
     return null;
   const absolute = resolve(cwd, value);
   const path = projectPath(scope, absolute);
   if (
     !path ||
-    !isSourceFilePath(path) ||
-    path.startsWith('lat.md/') ||
     path.includes('#') ||
     findProjectRoot(dirname(absolute)) !== findProjectRoot(cwd)
   )
     return null;
-  return path;
+  if (path.startsWith('lat.md/')) {
+    // Graph documents supply interests only, never observations or review targets.
+    if (
+      !read ||
+      !path.endsWith('.md') ||
+      findProjectRoot(dirname(resolve(scope.root, path))) !== scope.root ||
+      path
+        .split('/')
+        .some((part) => part.startsWith('.') || part === 'node_modules')
+    )
+      return null;
+    return path;
+  }
+  return isSourceFilePath(path) ? path : null;
 }
 
 function shell(
@@ -65,11 +81,12 @@ function shell(
     return null;
   const file = args.at(-1)!;
   if (file.startsWith('-')) return null;
-  const path = subject(event.scope, cwd, file);
+  const path = subject(event.scope, cwd, file, tool === 'cat');
   if (!path) return null;
   event.subjects = [path];
   if (tool === 'cat') {
     if (exitCode) return null;
+    if (path.startsWith('lat.md/')) return event;
     event.read = {
       cwd,
       filePath: resolve(cwd, file),
@@ -86,7 +103,7 @@ function shell(
     )?.[0];
   if (errorKey) event.subjects.push(errorKey);
   event.observation =
-    test && !errorKey
+    test && !errorKey && exitCode <= 1
       ? { kind: 'test', path, revision, outcome: exitCode ? 'fail' : 'pass' }
       : {
           kind: 'exit',
@@ -190,7 +207,7 @@ export function normalizeEvent(
     provider === 'claude'
       ? args.file_path
       : (args.path ?? args.file_path ?? args.filePath);
-  const path = subject(scope, cwd, file);
+  const path = subject(scope, cwd, file, !edit);
   if (!path || typeof file !== 'string') return null;
   event.subjects = [path];
   if (edit) {
@@ -210,6 +227,7 @@ export function normalizeEvent(
       )
     )
       return null;
+    if (path.startsWith('lat.md/')) return event;
     event.read = {
       cwd,
       filePath: resolve(cwd, file),

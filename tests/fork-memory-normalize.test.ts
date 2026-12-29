@@ -146,6 +146,39 @@ it('keeps only unambiguous successful file reads in the same project', () => {
   ).toBeNull();
 });
 
+it('treats local graph document reads as interests only', () => {
+  const path = 'lat.md/tests/rule.md';
+  mkdirSync(join(cwd, 'lat.md/tests'));
+  writeFileSync(join(cwd, path), 'PRIVATE');
+  const mcp = payload({
+    tool_name: 'mcp__sample__read_file',
+    tool_input: { path },
+    tool_response: { isError: false },
+  });
+  for (const event of [bash('cat ' + path), normalizeEvent('codex', mcp)]) {
+    expect(event?.subjects).toEqual([path]);
+    expect(event?.read).toBeUndefined();
+    expect(event?.observation).toBeUndefined();
+    expect(JSON.stringify(event)).not.toMatch(/PRIVATE|DO_NOT_SEND_THIS/);
+  }
+  expect(bash('node ' + path)).toBeNull();
+  expect(
+    claude({
+      tool_name: 'Edit',
+      tool_input: { file_path: path },
+      tool_response: { filePath: path },
+    }),
+  ).toBeNull();
+  expect(bash('cat lat.md/tests/../tests/rule.md')).toBeNull();
+  mkdirSync(join(cwd, 'lat.md/tests/lat.md'));
+  expect(bash('cat ' + path)).toBeNull();
+  mkdirSync(join(cwd, '.git'));
+  writeFileSync(join(cwd, 'lat.md/tests/lat.md/inner.md'), 'PRIVATE');
+  expect(
+    bash('cat lat.md/inner.md', { cwd: join(cwd, 'lat.md/tests') }),
+  ).toBeNull();
+});
+
 it('uses structured command status and bounded identifiers, never printed outcomes', () => {
   const exit = bash('node a.js', failed);
   expect(exit).toMatchObject({
@@ -178,6 +211,10 @@ it('uses structured command status and bounded identifiers, never printed outcom
   expect(
     bash('node --test a.js', { ...failed, error: 'Exit code 1' })?.observation,
   ).toMatchObject({ kind: 'test', outcome: 'fail' });
+  expect(
+    bash('node --test a.js', { ...failed, error: 'Exit code 127' })
+      ?.observation,
+  ).toMatchObject({ kind: 'exit', exitCode: 127 });
   expect(bash('echo PASS')).toBeNull();
   expect(bash('lat check', failed)).toBeNull();
   for (const error of [

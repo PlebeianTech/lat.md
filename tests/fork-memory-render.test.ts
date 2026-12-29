@@ -37,7 +37,7 @@ it('renders dated, untrusted observations without assigning a cause', () => {
   expect(output.text).toContain('1970-01-01T00:00:00.001Z');
   expect(output.text).toContain('exit 2');
   expect(output.text).toContain('ENOENT');
-  expect(output.text).toContain('pass');
+  expect(output.text.split('\n').at(-1)).toMatch(/test pass .* @a{12}$/);
   expect(output.text).toContain('🍏');
   expect(output.text).not.toMatch(/fixed|because|caused|<|\u202e/);
   expect(output.text.split('\n')).toHaveLength(4);

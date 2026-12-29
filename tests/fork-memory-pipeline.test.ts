@@ -169,3 +169,22 @@ it('delivers an earlier failure by the same agent once for each distinct trigger
   second.ack();
   expect((await failure('two')).text).toBe('');
 });
+
+it('delivers a pending edit before a stalled read lookup can exhaust the hook deadline', async () => {
+  vi.useFakeTimers();
+  await run(edit('write'));
+  const read = { cwd: root, filePath: join(root, 'a.ts') };
+  const pending = runPipeline({
+    event: { ...event('B', 'read'), read },
+    deadline: Date.now() + 400,
+    bytes: 1024,
+    extensions: [() => new Promise(() => {})],
+  }).then((result) => {
+    result.ack();
+    return result.text;
+  });
+  await vi.advanceTimersByTimeAsync(400);
+  expect(await pending).toContain('a.ts');
+  expect((await run(event('B', 'again'))).text).toBe('');
+  expect((await run(event('C', 'read'))).text).toContain('a.ts');
+});

@@ -8,7 +8,7 @@ import {
   type Fact,
 } from './facts.js';
 import { activeInterests } from './interests.js';
-import { readFacts, type JournalEntry } from './journal.js';
+import { readFact, readFactPage, type JournalEntry } from './journal.js';
 import type { MemoryScope } from './scope.js';
 
 type ObservationEvidence = {
@@ -40,6 +40,7 @@ function initialize(db: MemoryDb) {
  token TEXT, expires INTEGER NOT NULL,
  PRIMARY KEY(scope,recipient,trigger_id,evidence,revision)
  );
+ CREATE INDEX IF NOT EXISTS delivery_seen ON delivery(scope,recipient,evidence,expires);
  CREATE INDEX IF NOT EXISTS delivery_expiry ON delivery(expires);
  CREATE INDEX IF NOT EXISTS delivery_token ON delivery(token)`);
 }
@@ -53,60 +54,73 @@ function candidates(
   failureLookup: boolean,
 ): Evidence[] {
   const subjects = activeInterests(db, scope, deadline, now);
-  const failures = extras.filter(
-    (item): item is ObservationEvidence => 'fact' in item,
-  );
-  const keys = new Set(subjects);
-  for (const item of failures) {
-    if (!item.historyId)
-      for (const key of factSubjects(item.fact)) keys.add(key);
-  }
   // A busy producer can fill a journal page with self echoes or previously seen events.
   const journal: JournalEntry[] = [];
   const seen = db.prepare(
-    `SELECT 1 FROM delivery WHERE scope=? AND recipient=? AND trigger_id='' AND evidence=? AND expires>?`,
+    `SELECT 1 FROM delivery WHERE scope=? AND recipient=? AND evidence=? AND expires>?`,
   );
   let before = Number.MAX_SAFE_INTEGER;
-  while (keys.size && Date.now() < deadline) {
-    const page = readFacts(db, scope, {
-      now,
-      subjects: [...keys],
-      limit: 500,
-      before,
-    });
-    if (!page.length) break;
-    for (const entry of page) {
+  while (subjects.length && Date.now() < deadline) {
+    const page = readFactPage(
+      db,
+      scope,
+      {
+        now,
+        subjects,
+        limit: 500,
+        before,
+      },
+      deadline,
+    );
+    for (const entry of page.entries) {
+      if (Date.now() >= deadline) break;
+      const { fact, id } = entry;
       if (
-        failures.some((item) => item.id === entry.id) ||
-        (entry.fact.recipient !== scope.recipient &&
-          !seen.get(scope.key, scope.recipient, entry.id, now))
+        fact.recipient === scope.recipient ||
+        seen.get(scope.key, scope.recipient, id, now)
       )
-        journal.push(entry);
+        continue;
+      if (
+        fact.kind === 'symbol' &&
+        fileRevision(scope, fact.path) !== fact.revision
+      )
+        continue;
+      if (
+        fact.kind === 'section' &&
+        fileRevision(scope, fact.section.split('#')[0] + '.md') !==
+          fact.revision
+      )
+        continue;
+      journal.push(entry);
     }
-    if (journal.length >= 64 || page.length < 500) break;
-    before = page[page.length - 1].seq;
+    if (journal.length >= 64 || page.next === null) break;
+    before = page.next;
   }
-  const live = new Set(journal.map((entry) => entry.id));
   const selected: Evidence[] = [];
+  const reviews: Evidence[] = [];
   const prior = new Set<string>();
   for (const item of extras) {
     if (Date.now() >= deadline) break;
     if (!('fact' in item)) {
-      selected.push(item);
+      reviews.push(item);
       continue;
     }
-    const fact = validateFact(scope, item.fact);
+    let fact = validateFact(scope, item.fact);
     if (
       !fact ||
       !item.trigger ||
-      item.trigger === fact.eventId ||
+      (item.trigger === fact.eventId && fact.recipient === scope.recipient) ||
       fact.observedAt > now
     )
       continue;
     const id = factId(fact);
     if (item.historyId) {
       if (!item.authorized?.()) continue;
-    } else if (!live.has(id) || item.id !== id) continue;
+    } else {
+      const live = readFact(db, scope, id, now);
+      if (!live || item.id !== id) continue;
+      fact = live.fact;
+    }
     prior.add(id);
     selected.push({ ...item, fact });
   }
@@ -114,28 +128,18 @@ function candidates(
   const ranked: { id: string; fact: Fact; rank: number }[] = [];
   for (const { id, fact } of journal) {
     if (Date.now() >= deadline) break;
-    if (fact.recipient === scope.recipient || prior.has(id)) continue;
+    if (prior.has(id)) continue;
     if (failureLookup && (fact.kind === 'test' || fact.kind === 'exit'))
       continue;
     const keys = factSubjects(fact);
     const rank = subjects.findIndex((key) => keys.includes(key));
     if (rank < 0) continue;
-    if (
-      fact.kind === 'symbol' &&
-      fileRevision(scope, fact.path) !== fact.revision
-    )
-      continue;
-    if (
-      fact.kind === 'section' &&
-      fileRevision(scope, fact.section.split('#')[0] + '.md') !== fact.revision
-    )
-      continue;
     ranked.push({ id, fact, rank });
   }
   // Stable sort preserves newest journal sequence within an interest.
   for (const { id, fact } of ranked.sort((a, b) => a.rank - b.rank))
     selected.push({ id, fact });
-  return selected;
+  return selected.concat(reviews);
 }
 
 export function reserveDelivery(

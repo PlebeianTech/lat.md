@@ -94,10 +94,16 @@ export async function runPipeline({
         return true;
       });
       if (!recorded || !Number.isSafeInteger(bytes) || bytes <= 0) return empty;
-      const extras = await lookup({ event, scope, deadline }, extensions);
-      if (Date.now() >= deadline || !authorized(event)) return empty;
       const failureLookup =
         event.observation?.kind === 'exit' && !!event.observation.exitCode;
+      // Keep time for journal delivery and acknowledgement even if review stalls.
+      const lookupDeadline = event.read
+        ? deadline - Math.ceil((deadline - Date.now()) / 4)
+        : deadline;
+      const extras = extensions.length
+        ? await lookup({ event, scope, deadline: lookupDeadline }, extensions)
+        : [];
+      if (Date.now() >= deadline || !authorized(event)) return empty;
       const reserved = withDb(scope, deadline, (db) =>
         reserveDelivery(db, scope, deadline, extras, Date.now(), failureLookup),
       );

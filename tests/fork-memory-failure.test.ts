@@ -4,12 +4,15 @@ import {
   mkdirSync,
   mkdtempSync,
   realpathSync,
+  readFileSync,
   rmSync,
   writeFileSync,
 } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
+import { clearHistoryHost } from './fork-memory-host.js';
+import { dispatchMemory } from '../src/fork/memory/dispatch.js';
 import { lookupFailure } from '../src/fork/memory/failure.js';
 import { runPipeline } from '../src/fork/memory/pipeline.js';
 import { resolveScope, type MemoryScope } from '../src/fork/memory/scope.js';
@@ -138,7 +141,7 @@ it('ignores expired journal rows even when their scope and error match', () => {
   ).toEqual([]);
 });
 
-it('adds a private expansion reference only after explicit indexing, and drops it on revocation', async () => {
+async function indexFailures() {
   const { enableHistory, disableHistory } =
     await import('../src/fork/memory/consent.js');
   const { searchHistory, readHistory } =
@@ -151,12 +154,12 @@ it('adds a private expansion reference only after explicit indexing, and drops i
     scope.root.replace(/[^a-zA-Z0-9]/g, '-'),
   );
   mkdirSync(dir, { recursive: true });
-  const row = (type: string, content: object) =>
+  const row = (type: string, content: object, age = 5000) =>
     JSON.stringify({
       type,
       cwd: scope.root,
       sessionId: identity.sessionId,
-      timestamp: new Date(Date.now() - 5000).toISOString(),
+      timestamp: new Date(Date.now() - age).toISOString(),
       message: { role: type, content: [content] },
     });
   writeFileSync(
@@ -174,6 +177,27 @@ it('adds a private expansion reference only after explicit indexing, and drops i
         is_error: true,
         content: 'Exit code 1\nerror TS1234 SECRET',
       }),
+      ...[
+        { id: 'later', path: 'test.js', age: 3000 },
+        { id: 'other', path: 'unrelated.js', age: 2000 },
+        { id: 'earlier', path: 'test.js', age: 6000 },
+      ].flatMap(({ id, path, age }) => [
+        row(
+          'assistant',
+          {
+            type: 'tool_use',
+            id,
+            name: 'Bash',
+            input: { command: 'node --test ' + path },
+          },
+          age,
+        ),
+        row(
+          'user',
+          { type: 'tool_result', tool_use_id: id, is_error: false },
+          age,
+        ),
+      ]),
     ].join('\n') + '\n',
   );
   const lookup = () =>
@@ -183,6 +207,14 @@ it('adds a private expansion reference only after explicit indexing, and drops i
       deadline: Date.now() + 2000,
     });
   expect(lookup()).toEqual([]);
+  // Discovery can see the child copy before the original live recipient.
+  writeFileSync(
+    join(dir, 'child.jsonl'),
+    readFileSync(join(dir, 'session.jsonl'), 'utf8').replaceAll(
+      '"sessionId":',
+      '"agentId":"child","sessionId":',
+    ),
+  );
   enableHistory(scope, 'claude');
   expect(lookup()).toEqual([]);
   const { hits, sources } = searchHistory(scope, {
@@ -190,8 +222,99 @@ it('adds a private expansion reference only after explicit indexing, and drops i
     error: 'TS1234',
   });
   expect(hits, JSON.stringify(sources)).toHaveLength(1);
+  expect(lookup()).toMatchObject([
+    { historyId: hits[0].id },
+    {
+      historyId: expect.stringMatching(/^claude_/),
+      fact: {
+        kind: 'test',
+        outcome: 'pass',
+        eventId: 'later',
+        path: 'test.js',
+      },
+    },
+  ]);
+  return { hits, lookup, disableHistory, readHistory };
+}
+
+it('delivers another recipient’s failure with the same tool ID once', async () => {
+  record('shared', failed);
+  const child = { ...identity, childId: 'child' };
+  const run = () =>
+    runPipeline({
+      event: {
+        ...event('shared'),
+        identity: child,
+        scope: resolveScope(scope.root, child)!,
+      },
+      deadline: Date.now() + 2000,
+      bytes: 2048,
+      extensions: [lookupFailure],
+    });
+  const result = await run();
+  expect(result.text.match(/TS1234/g)).toHaveLength(1);
+  result.ack();
+  expect((await run()).text).toBe('');
+});
+
+it('suppresses the trigger in both original and copied transcripts', async () => {
+  await indexFailures();
+  function matches(childId?: string) {
+    const agent = { ...identity, childId };
+    const recipient = resolveScope(scope.root, agent)!;
+    return lookupFailure({
+      scope: recipient,
+      event: { ...event('indexed'), scope: recipient, identity: agent },
+      deadline: Date.now() + 2000,
+    });
+  }
+  expect(matches()).toEqual([]);
+  expect(matches('child')).toEqual([]);
+  expect(matches('other')).toHaveLength(2);
   record('indexed', failed);
-  expect(lookup()).toHaveLength(1);
+  expect(matches('child')).toEqual([]);
+});
+
+it('skips publication and private history when host markers contradict a hook', async () => {
+  clearHistoryHost();
+  const { hits, lookup } = await indexFailures();
+  const dispatch = () =>
+    dispatchMemory(
+      'claude',
+      'PostToolUseFailure',
+      {
+        hook_event_name: 'PostToolUseFailure',
+        session_id: identity.sessionId,
+        tool_use_id: 'boundary',
+        cwd: scope.root,
+        tool_name: 'Bash',
+        tool_input: { command: 'node test.js' },
+        error: 'Exit code 1\nerror TS1234',
+      },
+      2048,
+      Date.now() + 3000,
+    );
+  vi.stubEnv('CODEX_THREAD_ID', 'opposite');
+  expect((await dispatch()).text).toBe('');
+  vi.stubEnv('CLAUDECODE', '1');
+  expect((await dispatch()).text).toBe('');
+  vi.stubEnv('CODEX_THREAD_ID', undefined);
+  vi.stubEnv('GEMINI_CLI', '1');
+  expect((await dispatch()).text).toBe('');
+  expect(lookup()).toMatchObject([
+    { historyId: hits[0].id },
+    { fact: { eventId: 'later' } },
+  ]);
+  vi.stubEnv('GEMINI_CLI', undefined);
+  expect((await dispatch()).text).toContain(hits[0].id);
+});
+
+it('adds a private expansion reference only after explicit indexing, and drops it on revocation', async () => {
+  const { hits, lookup, disableHistory, readHistory } = await indexFailures();
+  record('indexed', failed);
+  expect(lookup()).toMatchObject([
+    { fact: { recipient: scope.recipient }, historyId: hits[0].id },
+  ]);
   rmSync(join(scope.dir, 'working.db'));
   const result = await runPipeline({
     event: event('current'),
@@ -200,9 +323,33 @@ it('adds a private expansion reference only after explicit indexing, and drops i
     extensions: [lookupFailure],
   });
   expect(result.text).toContain('lat history read ' + hits[0].id);
-  expect(result.text).not.toContain('SECRET');
+  expect(result.text).toMatch(
+    /claude [\d:T.Z-]+ test pass "test\.js" \(lat history read claude_/,
+  );
+  expect(result.text).not.toMatch(/SECRET|unrelated|resolved|fixed|because/i);
   expect(readHistory(scope, hits[0].id).hits).toHaveLength(1);
   result.ack();
   disableHistory(scope, 'claude');
   expect(lookup()).toEqual([]);
+});
+
+it('restricts prior failures by subject and trigger sequence before limiting', () => {
+  const now = Date.now();
+  expect(
+    withDb(scope, now + 5000, (db) => {
+      for (let i = 0; i <= 66; i++) {
+        const observation =
+          i < 2 || i === 66 ? failed : { ...failed, path: 'unrelated.js' };
+        if (!appendFact(db, scope, makeFact(scope, 'e' + i, now, observation)!))
+          return false;
+      }
+      return true;
+    }),
+  ).toBe(true);
+  const ids = (id: string) =>
+    lookupFailure({ scope, event: event(id), deadline: Date.now() + 2000 }).map(
+      (item) => 'fact' in item && item.fact.eventId,
+    );
+  expect.soft(ids('e66')).toEqual(['e1', 'e0']);
+  expect(ids('e1')).toEqual(['e0']);
 });
