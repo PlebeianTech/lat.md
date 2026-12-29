@@ -161,3 +161,22 @@ it('drops a section whose heading survived an edit to its text', () => {
   trackInterests(db, c, [section], now);
   expect(read(c).items).toEqual([]);
 });
+
+it('can reach an earlier match behind a full page of self echoes', () => {
+  db.exec('PRAGMA synchronous=OFF');
+  const first = publish('first', {
+    kind: 'exit',
+    exitCode: 1,
+    errorKey: 'ENOENT',
+  });
+  trackInterests(db, b, ['ENOENT'], now);
+  for (let i = 0; i < 500; i++) {
+    const fact = makeFact(b, 'repeat-' + i, now, {
+      kind: 'exit',
+      exitCode: 1,
+      errorKey: 'ENOENT',
+    })!;
+    appendFact(db, b, fact, now);
+  }
+  expect(read(b).items.map((item) => item.id)).toEqual([first.id]);
+});

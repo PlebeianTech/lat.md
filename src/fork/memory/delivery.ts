@@ -8,7 +8,7 @@ import {
   type Fact,
 } from './facts.js';
 import { activeInterests } from './interests.js';
-import { readFacts } from './journal.js';
+import { readFacts, type JournalEntry } from './journal.js';
 import type { MemoryScope } from './scope.js';
 
 type ObservationEvidence = {
@@ -61,9 +61,31 @@ function candidates(
     if (!item.historyId)
       for (const key of factSubjects(item.fact)) keys.add(key);
   }
-  const journal = keys.size
-    ? readFacts(db, scope, { now, subjects: [...keys], limit: 500 })
-    : [];
+  // A busy producer can fill a journal page with self echoes or previously seen events.
+  const journal: JournalEntry[] = [];
+  const seen = db.prepare(
+    `SELECT 1 FROM delivery WHERE scope=? AND recipient=? AND trigger_id='' AND evidence=? AND expires>?`,
+  );
+  let before = Number.MAX_SAFE_INTEGER;
+  while (keys.size && Date.now() < deadline) {
+    const page = readFacts(db, scope, {
+      now,
+      subjects: [...keys],
+      limit: 500,
+      before,
+    });
+    if (!page.length) break;
+    for (const entry of page) {
+      if (
+        failures.some((item) => item.id === entry.id) ||
+        (entry.fact.recipient !== scope.recipient &&
+          !seen.get(scope.key, scope.recipient, entry.id, now))
+      )
+        journal.push(entry);
+    }
+    if (journal.length >= 64 || page.length < 500) break;
+    before = page[page.length - 1].seq;
+  }
   const live = new Set(journal.map((entry) => entry.id));
   const selected: Evidence[] = [];
   const prior = new Set<string>();
@@ -127,9 +149,9 @@ export function reserveDelivery(
   const token = randomUUID();
   const items: Evidence[] = [];
   if (!scope.recipient || Date.now() >= deadline) return { token, items };
+  initialize(db);
   const available = candidates(db, scope, deadline, extras, now, failureLookup);
   if (!available.length || Date.now() >= deadline) return { token, items };
-  initialize(db);
   const recipient = scope.recipient;
   transaction(db, () => {
     db.prepare('DELETE FROM delivery WHERE expires<=?').run(now);
