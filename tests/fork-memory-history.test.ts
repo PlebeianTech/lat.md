@@ -156,3 +156,9 @@ test('private storage retains only validated fields and checks consent during sc
   expect(search().hits).toEqual([]);
   expect(existsSync(delayed.path)).toBe(false);
 });
+
+test('an unavailable source cannot expand a saved hit even if the old offset is valid', () => {
+  const hit = search().hits[0];
+  provider.status = () => 'unavailable';
+  expect(read(hit.id)).toEqual({ state: 'unavailable', hits: [] });
+});

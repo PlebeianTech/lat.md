@@ -297,7 +297,7 @@ export function querySource(
   const path = grant?.path ?? join(scope.dir, 'history.db');
   try {
     if (Date.now() >= deadline) return empty('unavailable');
-    if (request.kind === 'status' || request.kind === 'search') {
+    if (!hook) {
       const state = provider.status();
       if (
         state !== 'ready' &&
