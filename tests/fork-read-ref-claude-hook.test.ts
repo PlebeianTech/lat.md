@@ -166,6 +166,10 @@ describe('Read hook wiring', () => {
         matcher: 'Read',
         hooks: [{ type: 'command', command: 'lat hook claude PostToolUse' }],
       },
+      {
+        matcher: '^Bash$',
+        hooks: [{ type: 'command', command: 'lat hook claude PostToolUse' }],
+      },
     ]);
   });
 

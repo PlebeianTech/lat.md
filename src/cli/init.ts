@@ -1,4 +1,4 @@
-import { CODEX_REVIEW_READ_MATCHER } from '../fork/read-review-advice.js';
+import { toolMatchers } from '../fork/memory/install.js';
 import { installGitHook, isGitWorktree } from './git-hook-install.js';
 import {
   EXPERIMENTS,
@@ -118,7 +118,7 @@ function latHookCommand(
 function isLatHookCommand(command: unknown): boolean {
   return (
     typeof command === 'string' &&
-    /\bhook\s+(?:claude|codex|cursor)\s+(?:UserPromptSubmit|Stop|stop|PostToolUse|postToolUse)(?:\s|$)/.test(
+    /\bhook\s+(?:claude|codex|cursor)\s+(?:UserPromptSubmit|Stop|stop|PostToolUse|PostToolUseFailure|postToolUse)(?:\s|$)/.test(
       command,
     )
   );
@@ -244,27 +244,15 @@ export function syncLatHooks(
       ],
     });
   }
-  // PostToolUse fires the `// @lat:` comment reminder — only after Edit/Write,
-  // never on every tool call. Independent of the commit-hooks experiment.
-  settings.hooks.PostToolUse ??= [];
-  settings.hooks.PostToolUse.push({
-    matcher: 'Edit|Write|MultiEdit',
-    hooks: [
-      {
-        type: 'command',
-        command: latHookCommand(style, agent, 'PostToolUse'),
-      },
-    ],
-  });
-  settings.hooks.PostToolUse.push({
-    matcher: agent === 'claude' ? 'Read' : CODEX_REVIEW_READ_MATCHER,
-    hooks: [
-      {
-        type: 'command',
-        command: latHookCommand(style, agent, 'PostToolUse'),
-      },
-    ],
-  });
+  for (const { event, matcher } of toolMatchers(agent)) {
+    settings.hooks[event] ??= [];
+    settings.hooks[event].push({
+      matcher,
+      hooks: [
+        { type: 'command', command: latHookCommand(style, agent, event) },
+      ],
+    });
+  }
   writeProjectFile(
     root,
     settingsPath,

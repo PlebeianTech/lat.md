@@ -82,7 +82,7 @@ if [ "${1:-}" = "hook" ] && [ -n "${2:-}" ] && [ -n "${3:-}" ]; then
     "$START/.claude/settings.local.json"
   do
     [ -f "$settings" ] || continue
-    if grep -q "hook $2 $3" "$settings" 2>/dev/null; then
+    if grep -Eq "hook $2 $3([[:space:]]|\\\"|$)" "$settings" 2>/dev/null; then
       exit 0
     fi
   done

@@ -287,6 +287,7 @@ describe('lat init embedding setup', () => {
     expect(settings.hooks.PostToolUse).toEqual([
       { matcher: 'Edit|Write|MultiEdit', hooks: [hook] },
       { matcher: 'Read', hooks: [hook] },
+      { matcher: '^Bash$', hooks: [hook] },
     ]);
     expect(
       JSON.parse(readFileSync(join(root, '.mcp.json'), 'utf8')).mcpServers.lat,
