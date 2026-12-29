@@ -130,6 +130,13 @@ The second example is invalid because `Bad Section` has no leading paragraph. `l
 %% lat-fork:begin %%
 # lat.md conventions this project enforces
 
+Gliary is PlebeianTech's distribution of [lat.md](https://github.com/vercel-labs/lat.md).
+Use **Gliary** for the distribution and **upstream Lat** for the original project.
+Keep the `lat` command, `lat.md/` directory, `@lat:` comments and `lat-md` plugin ID.
+Both distributions install `lat`. In Gliary 1.0 and later, `lat --distribution`
+prints `@plebeiantech/lat.md`. Check this before relying on Gliary features
+such as `lat review`.
+
 `lat check` fails on the first three rules below. The last three it cannot see,
 and they matter as much. None of the six are optional. This block is generated
 and a later `lat init` replaces it: record project guidance in `lat.md/`, never

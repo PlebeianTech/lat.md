@@ -1,6 +1,8 @@
 # Fork
 
-How this fork of [vercel-labs/lat.md](https://github.com/vercel-labs/lat.md) diverges from upstream, and the rules that keep those divergences cheap to carry.
+Gliary is PlebeianTech’s distribution of [lat.md](https://github.com/vercel-labs/lat.md), created by Yury Selivanov and contributors. We maintain it as a fork and merge upstream changes.
+
+The shared `lat` executable name, `lat.md/` directory and `@lat:` comments let teams use either distribution without renaming source references. Gliary adds commands and checks that upstream Lat may lack.
 
 The fork publishes as `@plebeiantech/lat.md` and never under upstream's `lat.md` name. Its remote is `PlebeianTech/lat.md`; `upstream` is a fetch-only remote whose push URL is disabled.
 

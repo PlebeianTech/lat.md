@@ -11,7 +11,7 @@ describe('antigravity plugin bundle', () => {
 
     const manifest = JSON.parse(readFileSync(manifestPath, 'utf-8'));
     expect(manifest.name).toBe('lat-md');
-    expect(manifest.description).toBeDefined();
+    expect(manifest.description).toContain('Gliary');
     expect(manifest.author?.name).toBe('PlebeianTech');
     expect(manifest.keywords).toContain('lat.md');
   });

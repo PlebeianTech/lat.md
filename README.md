@@ -1,43 +1,51 @@
-<p align="center">
-  <img src="templates/logo-dark.svg" alt="lat.md" width="500">
-</p>
+# Gliary
 
 <p align="center">
   <a href="https://github.com/PlebeianTech/lat.md/actions/workflows/ci.yml"><img src="https://github.com/PlebeianTech/lat.md/actions/workflows/ci.yml/badge.svg" alt="CI"></a>
   <a href="https://www.npmjs.com/package/@plebeiantech/lat.md"><img src="https://img.shields.io/npm/v/@plebeiantech/lat.md" alt="npm"></a>
 </p>
 
-# Fork of https://github.com/vercel-labs/lat.md
+Gliary is PlebeianTech’s distribution of [lat.md](https://github.com/vercel-labs/lat.md), a Markdown knowledge graph for your codebase. We maintain Gliary as a fork of the original project by Yury Selivanov and contributors.
 
-<p align="center">A knowledge graph for your codebase, written in markdown.</p>
+**Already using lat.md?** Keep the `lat` command, your `lat.md/` directory, and your `@lat:` source comments. You can use Gliary in one checkout and upstream Lat in another without renaming those links. Gliary adds commands and validation rules, so the two versions can report different results for `lat check`.
 
-## The problem
+## What Gliary adds
 
-`AGENTS.md` doesn't scale. A single flat file can describe a small project, but as a codebase grows, maintaining one monolithic document becomes impractical. Key design decisions get buried, business logic goes undocumented, and agents hallucinate context they should be able to look up.
+Before changing a function, you can look up the project rules and test specifications linked to it. For example, to review `validateToken` in `src/auth.ts`, run the following command.
 
-## The idea
+```bash
+lat review src/auth.ts#validateToken
+```
 
-Compress the knowledge about your program domain into a **graph** — a set of interconnected markdown files that live in a `lat.md/` directory at the root of your project. Sections link to each other with `[[wiki links]]`, markdown files link into the codebase (`[[src/auth.ts#validateToken]]`), source files link back with `// @lat: [[section-id]]` comments, and `lat check` ensures nothing drifts out of sync.
+Add `--callers` to include documentation linked to functions that call it. The [codebase-memory-mcp adapter](lat.md/how-to/use-codebase-memory-store.md) provides symbol search and caller lookup from a separately installed code graph.
 
-- **Faster coding for agents** — instead of grepping through your codebase, agents search the knowledge graph to discover key design decisions, constraints, and domain context fast and consistently.
+- **Project memory.** When an agent finds a tagged section, [knowledge federation](lat.md/explanation/knowledge-federation.md) can bring in related notes from CQ, Beads, Claude Code memory, and other configured sources.
+- **Documentation checks.** In new projects, `lat init` creates directories for tutorials, how-to guides, reference, and explanation. [Additional checks](lat.md/explanation/fork.md#the-diátaxis-gate) help keep each document focused on its purpose.
+- **Usage reporting.** The opt-in [usage dashboard](lat.md/usage/usage-dashboard.md) shows how agents use Lat across sessions.
 
-- **Faster workflow for humans** — your agents maintain lat files for you. When you review a diff, start with the semantic changes in `lat.md/` to understand *what* changed and *why*. Reviewing code becomes the secondary task.
+## Shared evidence and history
 
-- **Knowledge retention** — the context and reasoning behind your prompts is usually lost after a session ends. With lat, agents capture that knowledge into the graph as they work, so future sessions start with full context instead of rediscovering it from scratch.
+When one agent edits a file, another agent working on it can see the change on its next supported tool call. [Shared evidence](lat.md/explanation/shared-memory.md) stays within a worktree and provider. Supported Claude Code and Codex reads can also show linked rules and tests. Set `LAT_MEMORY=0` to disable automatic sharing.
 
-- **Test specs with enforcement** — test cases can be described as sections in `lat.md/` and marked with `require-code-mention: true`. Each spec then must be referenced by a `// @lat:` comment in test code. `lat check` flags any spec without a backlink, so you can review and maintain test coverage from the knowledge graph.
+To investigate an earlier failure, start with the available sources and follow a search hit back to its evidence.
 
-The `lat` CLI gives agents and humans a system to navigate and maintain the graph:
+```bash
+lat sources
+lat history search timeout --source git --file src/auth.ts
+lat history read <id>
+```
 
-- **`lat init`** — sets up popular coding agents with hooks and instructions to keep lat updated and correct
-- **`lat check`** — enforces referential consistency; agents call it automatically before finishing work
-- **`lat search`** and **`lat section`** — agents use these to understand your prompts and navigate the graph instead of endless `grep` calls
+Git and Beads supply project history. Claude Code and Codex session history each require a separate opt-in from a terminal outside an agent session. A hosted agent and its model provider may receive matching tool evidence. Read the [privacy and retention guide](lat.md/explanation/shared-memory.md#private-session-history) before enabling either source.
 
-`lat` is a workflow that comes with tools — build pre-commit hooks and GitHub bots, run CI tasks that improve the knowledge graph in the background.
+## How Lat connects documentation and code
+
+Lat stores project decisions, business rules, and test specifications in Markdown alongside your code. A section can link to another section with `[[wiki links]]` or to a specific function with `[[src/auth.ts#validateToken]]`. A source comment such as `// @lat: [[auth#Token validation]]` points back to the explanation.
+
+Run `lat check` to catch broken links. Set `require-code-mention: true` on a test specification to require a backlink from code.
 
 ## Install
 
-This is a fork. It publishes as [`@plebeiantech/lat.md`](https://www.npmjs.com/package/@plebeiantech/lat.md) and never under upstream's `lat.md` name, so the two can coexist.
+Gliary ships as [`@plebeiantech/lat.md`](https://www.npmjs.com/package/@plebeiantech/lat.md). Both packages install a command named `lat`. Keep the installations separate. Starting with Gliary 1.0, `lat --distribution` prints `@plebeiantech/lat.md` and `lat --version` prints the version number. Gliary follows its own release sequence.
 
 With [mise](https://mise.jdx.dev/):
 
@@ -64,7 +72,7 @@ That last one wants `~/.local/lat/bin` on your `PATH`. A fixed prefix keeps the 
 
 Pick one route and stay on it. A Release-route install left on `PATH` shadows a mise-managed one — `mise upgrade` then reports a new version while the shell keeps running the old binary.
 
-Then run `lat init` in the repo you want to use lat in.
+Then run `lat init` in your repository.
 
 ### As a Claude Code plugin
 
@@ -75,7 +83,7 @@ The hooks are also packaged as a plugin, installable straight from this reposito
 /plugin install lat-md@lat-md
 ```
 
-The plugin ships hooks only and finds `lat` on your `PATH`, accepting a build only if its version carries a `-fork` suffix.
+When upgrading to 1.0, update the plugin as well as the CLI and rerun `lat init` in existing projects. The plugin finds Gliary on your `PATH` by package identity. It also recognizes older `-fork.N` releases.
 
 ### As an Antigravity / Gemini CLI plugin
 
@@ -99,11 +107,9 @@ curl -sL https://github.com/PlebeianTech/lat.md/archive/refs/heads/main.tar.gz |
 
 Alternatively, install `@plebeiantech/lat.md` via npm/mise, run `lat init` in your project, and select **Antigravity / Gemini** from the agent checklist.
 
+## Example project
 
-
-## How it works
-
-Run `lat init` to scaffold a `lat.md/` directory, then write markdown files describing your architecture, business logic, test specs — whatever matters. Link between sections using `[[file#Section#Subsection]]` syntax. Link to source code symbols with `[[src/auth.ts#validateToken]]`. Annotate source code with `// @lat: [[section-id]]` (or `# @lat: [[section-id]]` in Python and PHP) comments to tie implementation back to concepts.
+In this example, each TypeScript file points to a section in the project documentation. Python and PHP also support `# @lat: [[section-id]]` comments.
 
 ```
 my-project/
@@ -122,6 +128,7 @@ my-project/
 ```bash
 lat init                        # scaffold a lat.md/ directory
 lat check                       # run full graph and documentation validation
+lat review src/auth.ts#validateToken  # find linked rules and tests in Gliary
 lat locate "OAuth Flow"         # find sections by name (exact, fuzzy)
 lat section "auth#OAuth Flow"   # show a section with its links and refs
 lat refs "auth#OAuth Flow"      # find what references a section
@@ -155,3 +162,25 @@ pnpm install
 pnpm buildall
 pnpm test
 ```
+
+## Integrations and credits
+
+Gliary connects to the following projects and services. You can use the Markdown graph without configuring any of them.
+
+| Project | What Gliary uses it for |
+| --- | --- |
+| CQ, [Beads](https://github.com/gastownhall/beads) and Claude Code memory | [Knowledge federation](lat.md/explanation/knowledge-federation.md) looks up related notes when an agent encounters a tagged section. Beads also supplies issue snapshots and available events. |
+| codebase-memory-mcp | The optional [caller adapter](lat.md/how-to/use-codebase-memory-store.md) supports `lat review --callers` and `lat impact --callers`. |
+| [SQLite](https://sqlite.org/) and [Turso](https://turso.tech/) | Local SQLite stores short-lived evidence and history indexes. Turso powers the separate documentation search index. |
+| [Sentence Transformers](https://www.sbert.net/) | [MiniLM models](lat.md/explanation/multi-qa-search-model.md) embed queries and sections locally. You can also [rerank results with a decision model](lat.md/explanation/decision-model-rerank.md). |
+| [Visual Studio Code](lat.md/how-to/install-vscode-wiki-links.md) | The optional extension opens wiki links in documentation and source comments. |
+
+### Design influences
+
+[lat.md](https://github.com/vercel-labs/lat.md) provides Gliary’s foundation, including the Markdown graph, source backlinks, CLI, and agent hooks. We retain the original [MIT license](LICENSE).
+
+[Diátaxis](https://diataxis.fr/) shaped how Gliary organizes and checks documentation. Its four categories distinguish learning a skill, completing a task, looking up a detail, and understanding a decision.
+
+We studied [CodeGraph](https://github.com/colbymchenry/codegraph), [Sourcegraph](https://sourcegraph.com/), and [SpannerCG](https://github.com/cloudspannerecosystem/spannercg) while designing `lat review`. Their approaches to navigating symbols and tracing callers helped us decide what to show before an edit. Gliary surfaces the rules and test specifications linked to a function and, optionally, its callers.
+
+Arjun Kumar’s [The bitter lesson for agent memory](https://hatchery.build/blog/the-bitter-lesson-for-agent-memory.md) informed the history design. Gliary keeps current project rules in Markdown and lets agents look up dated tool evidence separately.

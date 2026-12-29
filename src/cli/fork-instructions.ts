@@ -44,7 +44,7 @@ const SKILL_NAME = 'lat-md-conventions';
 export const SKILL_FRONTMATTER = `---
 name: ${SKILL_NAME}
 description: >-
-  Rules and writing conventions for this project: Diátaxis mode placement for
+  Gliary (PlebeianTech’s lat.md distribution) conventions: Diátaxis mode placement for
   every lat.md/ document, Strunk & White prose style, mandatory @lat: code refs
   starting at the application entrypoint, and test specs wired to their tests.
   Load alongside lat-md whenever creating or editing files under lat.md/.

@@ -1,13 +1,20 @@
 ---
 name: lat-md-conventions
 description: >-
-  Rules and writing conventions for this project: Diátaxis mode placement for
+  Gliary (PlebeianTech’s lat.md distribution) conventions: Diátaxis mode placement for
   every lat.md/ document, Strunk & White prose style, mandatory @lat: code refs
   starting at the application entrypoint, and test specs wired to their tests.
   Load alongside lat-md whenever creating or editing files under lat.md/.
 ---
 
 # lat.md conventions this project enforces
+
+Gliary is PlebeianTech's distribution of [lat.md](https://github.com/vercel-labs/lat.md).
+Use **Gliary** for the distribution and **upstream Lat** for the original project.
+Keep the `lat` command, `lat.md/` directory, `@lat:` comments and `lat-md` plugin ID.
+Both distributions install `lat`. In Gliary 1.0 and later, `lat --distribution`
+prints `@plebeiantech/lat.md`. Check this before relying on Gliary features
+such as `lat review`.
 
 `lat check` fails on the first three rules below. The last three it cannot see,
 and they matter as much. None of the six are optional. This block is generated

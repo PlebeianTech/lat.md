@@ -1,3 +1,7 @@
+# Gliary
+
+This repository maintains Gliary, PlebeianTech’s distribution of [lat.md](https://github.com/vercel-labs/lat.md). Keep the package `@plebeiantech/lat.md`, CLI `lat`, directory `lat.md/`, source comments `@lat:` and plugin ID `lat-md`. See [the fork guide](../lat.md/explanation/fork.md) before changing shared interfaces.
+
 %% lat:begin %%
 # Before starting work
 

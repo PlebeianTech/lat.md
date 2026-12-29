@@ -57,7 +57,8 @@ describe('fork instruction block', () => {
   it('appends its block to GEMINI.md when present', async () => {
     const root = makeRoot();
     try {
-      const gemini = '# Gemini Instructions\n\n%% lat:begin %%\nupstream template\n%% lat:end %%\n';
+      const gemini =
+        '# Gemini Instructions\n\n%% lat:begin %%\nupstream template\n%% lat:end %%\n';
       writeFileSync(join(root, 'GEMINI.md'), gemini);
 
       await quiet(() =>
@@ -177,9 +178,9 @@ describe('fork instruction block', () => {
       await quiet(() =>
         writeForkInstructions(root, join(root, 'lat.md'), hashes, alwaysYes),
       );
-      expect(extractForkBlock(readFileSync(join(root, 'AGENTS.md'), 'utf-8'))).toBe(
-        readForkConventions(),
-      );
+      expect(
+        extractForkBlock(readFileSync(join(root, 'AGENTS.md'), 'utf-8')),
+      ).toBe(readForkConventions());
     } finally {
       rmSync(root, { recursive: true, force: true });
     }
@@ -201,8 +202,11 @@ describe('fork instruction block', () => {
   });
 
   // @lat: [[fork-instructions#Fork Instructions#The block carries the rules the check enforces]]
-  it('states the Diátaxis, code-ref and comment-override rules', () => {
+  it('identifies Gliary and states the Diátaxis, code-ref and comment-override rules', () => {
     const body = readForkConventions();
+    for (const term of ['Gliary', '@plebeiantech/lat.md', '`lat`', '`@lat:`']) {
+      expect(body).toContain(term);
+    }
     expect(body).toContain('lat.md/explanation/');
     expect(body).toContain('require-mode: true');
     expect(body).toContain('exempt from this project');
@@ -265,7 +269,9 @@ describe('fork instruction block', () => {
         writeForkInstructions(root, join(root, 'lat.md'), {}, alwaysYes),
       );
 
-      const block = extractForkBlock(readFileSync(join(root, 'AGENTS.md'), 'utf-8'));
+      const block = extractForkBlock(
+        readFileSync(join(root, 'AGENTS.md'), 'utf-8'),
+      );
       expect(block).toContain('### Load the section behind an `@lat:` comment');
       expect(block).toContain('`lat section "TARGET"`');
       expect(block).toContain('lat_section');

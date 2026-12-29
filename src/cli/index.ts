@@ -110,7 +110,9 @@ const program = new Command();
 program
   .name('lat')
   .version(packageVersion(import.meta.url))
-  .description('Anchor source code to high-level concepts defined in markdown')
+  .description(
+    'Gliary (PlebeianTech’s distribution of lat.md) links Markdown to source code and tests.',
+  )
   .option('--dir <path>', 'project root to look for lat.md in (default: cwd)')
   .option('--no-color', 'disable color output')
   .option('--verbose', 'show deprecation warnings and extra diagnostics');

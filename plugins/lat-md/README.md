@@ -1,6 +1,6 @@
-# Antigravity & Gemini CLI Plugin for lat.md
+# Antigravity & Gemini CLI Plugin for Gliary
 
-This plugin integrates [lat.md](https://github.com/PlebeianTech/lat.md) with Google Antigravity and Gemini CLI. It grounds the agent in your codebase knowledge graph, prevents multi-line rationale comments in source code, maintains directory indexes, and blocks finishing work on check failures.
+This plugin integrates [Gliary](https://github.com/PlebeianTech/lat.md), PlebeianTech’s distribution of [lat.md](https://github.com/vercel-labs/lat.md), with Google Antigravity and Gemini CLI. It grounds the agent in your codebase knowledge graph, prevents multi-line rationale comments in source code, maintains directory indexes, and blocks finishing work on check failures.
 
 ## Features
 

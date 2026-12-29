@@ -5,20 +5,22 @@ lat:
       - tests/cases
 ---
 
-![lat.md](logo.svg)
+**Gliary**
 
-[![CI](https://img.shields.io/github/actions/workflow/status/vercel-labs/lat.md/ci.yml?branch=main&style=flat&label=CI&logo=github&logoColor=white&labelColor=111&color=555)](https://github.com/vercel-labs/lat.md/actions/workflows/ci.yml) [![GitHub stars](https://img.shields.io/github/stars/vercel-labs/lat.md?style=flat&logo=github&logoColor=white&labelColor=111&color=555)](https://github.com/vercel-labs/lat.md)
+Based on [lat.md](https://github.com/vercel-labs/lat.md) ([upstream logo](logo.svg)).
 
-Lat is a knowledge graph for your codebase, written in Markdown for humans and coding agents.
+[![CI](https://img.shields.io/github/actions/workflow/status/PlebeianTech/lat.md/ci.yml?branch=main&style=flat&label=CI&logo=github&logoColor=white&labelColor=111&color=555)](https://github.com/PlebeianTech/lat.md/actions/workflows/ci.yml) [![GitHub stars](https://img.shields.io/github/stars/PlebeianTech/lat.md?style=flat&logo=github&logoColor=white&labelColor=111&color=555)](https://github.com/PlebeianTech/lat.md)
+
+Gliary is PlebeianTech’s [[fork|distribution of lat.md]], a Markdown knowledge graph for humans and coding agents. It keeps the `lat` command and `@lat:` source comments.
 
 Lat turns architecture, product rules, test intent, and source-code relationships into a graph that lives beside the code. Agents retrieve the right context instead of rediscovering it, and `lat check` keeps the graph honest as the project changes.
 
 ## Start here
 
-Install Lat, initialize a project, and let the setup wizard connect your coding agents.
+Install Gliary, initialize a project, and let the setup wizard connect your coding agents.
 
 ```bash
-npm install -g lat.md
+npm install -g @plebeiantech/lat.md
 cd your-project
 lat init
 ```

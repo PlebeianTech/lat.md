@@ -43,6 +43,8 @@ A project with no generated instruction files gains none: no `CLAUDE.md`, no `AG
 
 The template names the four mode directories, the `require-mode` flag, the comment-convention exemption, and the language-allowlist correction — the four things a consumer's agent has been observed to get wrong.
 
+The block identifies Gliary and its scoped package while preserving the shared `lat` command and `@lat:` comment syntax.
+
 Asserting on the text is unusual, but the template is the deliverable here. A silent edit that dropped the exemption paragraph would leave every other test passing.
 
 ## The block gives both routes to a declared mode

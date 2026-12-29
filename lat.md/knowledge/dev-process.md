@@ -1,6 +1,6 @@
 # Dev Process
 
-Development workflow, tooling, and conventions for the lat.md project.
+Gliary is PlebeianTech’s distribution of lat.md. See [[fork]] for the upstream merge policy and the identifiers shared with Lat.
 
 ## Development Setup
 

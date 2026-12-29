@@ -1,18 +1,18 @@
 # Quick start
 
-Install Lat and connect your coding agent, then let it maintain the project's knowledge while you review intent and behavior.
+Install Gliary and connect your coding agent, then let it maintain the project's knowledge while you review intent and behavior.
 
 ## For humans
 
-Install Lat and run the setup wizard in your project. Select your coding agent and follow any activation instructions.
+Install Gliary and run the setup wizard in your project. Select your coding agent and follow any activation instructions.
 
 ```bash
-npm install -g lat.md
+npm install -g @plebeiantech/lat.md
 cd your-project
 lat init
 ```
 
-Lat creates `lat.md/` and configures your selected agent to consult the graph before work, keep it current, and validate it before finishing. It should now use Lat automatically; you do not need to write the initial Markdown yourself.
+Gliary creates `lat.md/` and configures your selected agent to consult the graph before work, keep it current, and validate it before finishing. It should now use Lat automatically; you do not need to write the initial Markdown yourself.
 
 For a new project, you're all set—start building. For an existing project, copy this prompt into your coding agent to seed the graph:
 
@@ -56,7 +56,7 @@ See [[ui]] for the UI and [[commands]] for the CLI reference.
 
 Keep a concise knowledge graph of intent that evolves with the code, helping humans and agents align on the project and ship faster.
 
-- If the `lat` command is missing, ask your human to install `lat.md` and run `lat init` in the project.
+- If the `lat` command is missing, ask your human to install Gliary (`@plebeiantech/lat.md`) and run `lat init` in the project.
 - Use the installed `lat-md` skill. Search and read relevant knowledge before making changes.
 - Capture semantics: what the system does, why, its important constraints, and test intent. Link concepts to each other and to code.
 - Be selective. Do not dump code, file inventories, session logs, or trivia into Lat; link to implementation details instead of duplicating them.
