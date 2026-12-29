@@ -1,3 +1,4 @@
+import { registerSourcesCommand } from '../memory/sources-cli.js';
 import { registerHistoryCommand } from '../memory/history-cli.js';
 import type { Command } from 'commander';
 import { registerReviewCommand } from '../../cli/fork-review.js';
@@ -15,4 +16,5 @@ export function registerForkCli(program: Command): void {
   registerResolveCommand(program);
   registerUsageCommand(program);
   registerHistoryCommand(program);
+  registerSourcesCommand(program);
 }
