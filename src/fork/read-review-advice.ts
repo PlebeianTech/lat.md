@@ -27,9 +27,9 @@ function containsPath(root: string, path: string): boolean {
 }
 
 // @lat: [[cli#CLI#review]]
-export async function buildReadReviewAdvice(
+export async function readReviewTarget(
   read: FileRead,
-): Promise<string | null> {
+): Promise<{ projectRoot: string; target: string } | null> {
   try {
     if (typeof read.filePath !== 'string' || !read.filePath) return null;
     if (typeof read.sessionId !== 'string' || !read.sessionId) return null;
@@ -90,6 +90,19 @@ export async function buildReadReviewAdvice(
     const target = `${path}#${parent ? `${parent}#` : ''}${name}`;
     if (target.length > 240 || !/^[\p{L}\p{N} /._#\-]+$/u.test(target))
       return null;
+    return { projectRoot, target };
+  } catch {
+    return null;
+  }
+}
+
+export async function buildReadReviewAdvice(
+  read: FileRead,
+): Promise<string | null> {
+  try {
+    const selected = await readReviewTarget(read);
+    if (!selected || typeof read.sessionId !== 'string') return null;
+    const { projectRoot, target } = selected;
     const reminder = alreadyReminded(
       read.sessionId,
       `read-review:${projectRoot}:${target}`,
