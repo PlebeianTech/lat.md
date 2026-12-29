@@ -32,7 +32,7 @@ To investigate an earlier failure, start with the available sources and follow a
 ```bash
 lat sources
 lat history search timeout --source git --file src/auth.ts
-lat history read <id>
+lat history read "$id"  # Set id to a result ID from the search above.
 ```
 
 Git and Beads supply project history. Claude Code and Codex session history each require a separate opt-in from a terminal outside an agent session. A hosted agent and its model provider may receive matching tool evidence. Read the [privacy and retention guide](lat.md/explanation/shared-memory.md#private-session-history) before enabling either source.

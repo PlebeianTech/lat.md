@@ -1,11 +1,7 @@
 name: Release
 
-# Attaches a packed tarball to a GitHub Release, then publishes
-# @plebeiantech/lat.md to npm when an NPM_TOKEN secret is set. It never
-# publishes under the name `lat.md`, which is upstream's; the scoped name makes
-# a fork build impossible to confuse with theirs. Rationale, and why upstream's
-# version of this file was replaced wholesale, live in lat.md/dev-process.md
-# under "Publishing".
+# Publish the scoped Gliary packages via npm Trusted Publishing after
+# uploading GitHub Release assets. See lat.md/explanation/fork-publishing.md.
 #
 # Deliberately not a `@lat:` pointer: .github/ is a dotfile directory and the
 # code-ref scanner never walks it, so the ref could rot without lat check ever
@@ -58,10 +54,10 @@ jobs:
             exit 1
           fi
           VER=$(node -p "require('./package.json').version")
-          case "$VER" in
-            *-fork.*) ;;
-            *) echo "Refusing to release $VER: not a -fork version." >&2; exit 1 ;;
-          esac
+          if ! [[ "$VER" =~ ^[1-9][0-9]*\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$ ]]; then
+            echo "Expected a stable Gliary version starting at 1.0.0, got $VER." >&2
+            exit 1
+          fi
           CORE_NAME=$(node -p "require('./packages/core/package.json').name")
           if [ "$CORE_NAME" != "@plebeiantech/lat.md-core" ]; then
             echo "Refusing to publish core as '$CORE_NAME'." >&2
@@ -92,17 +88,8 @@ jobs:
               fi
             fi
           fi
-          # Per-release dist-tag: 0.12.3-fork.2 -> fork-2, tail digits only.
-          FORKN="${VER##*-fork.}"
-          case "$FORKN" in
-            ''|*[!0-9]*)
-              echo "Refusing to release $VER: the -fork. suffix must be a number, not '$FORKN'." >&2
-              exit 1 ;;
-          esac
-          FORKTAG="fork-$FORKN"
           echo "VER=$VER" >> "$GITHUB_ENV"
           echo "TGZ=plebeiantech-lat.md-$VER.tgz" >> "$GITHUB_ENV"
-          echo "FORKTAG=$FORKTAG" >> "$GITHUB_ENV"
 
       - name: Pack the CLI
         run: |
@@ -128,6 +115,7 @@ jobs:
         run: |
           npm install --prefix "$RUNNER_TEMP/smoke" --no-audit --no-fund "./release/${TGZ}" "./release/plebeiantech-lat.md-core-${VER}.tgz"
           LAT="$RUNNER_TEMP/smoke/node_modules/.bin/lat"
+          test "$("$LAT" --distribution)" = "@plebeiantech/lat.md"
           GOT=$("$LAT" --version)
           if [ "$GOT" != "$VER" ]; then
             echo "Installed CLI reports $GOT, expected $VER." >&2
@@ -147,17 +135,13 @@ jobs:
       - name: Write the release notes
         run: |
           NOTES_FILE=".github/release-notes/v${VER}.md"
-          # --match pins this to the fork's own tag line. Upstream's v0.12.x
-          # tags are not on origin today, so a fresh clone cannot see them —
-          # but `git fetch upstream` brings them into any local checkout, and
-          # one `git push --tags` would put them where this runs. --first-parent
-          # keeps a merged side branch from supplying a nearer tag.
-          #
+          # Follow Gliary's first parent and include the previous fork series
+          # for the transition to v1.0.0. Upstream releases here are v0.x.
           # HEAD^ is the fallback for a workflow_dispatch run made before the
           # tag exists, which the version check above explicitly allows; without
           # it those notes claim "First release of the fork".
-          PREV=$(git describe --first-parent --tags --abbrev=0 --match 'v*-fork.*' "v${VER}^" 2>/dev/null \
-            || git describe --first-parent --tags --abbrev=0 --match 'v*-fork.*' HEAD^ 2>/dev/null \
+          PREV=$(git describe --first-parent --tags --abbrev=0 --match 'v[1-9]*.*.*' --match 'v*-fork.*' "v${VER}^" 2>/dev/null \
+            || git describe --first-parent --tags --abbrev=0 --match 'v[1-9]*.*.*' --match 'v*-fork.*' HEAD^ 2>/dev/null \
             || true)
           # $GITHUB_SHA rather than HEAD: this string ends up in a compare URL
           # that outlives the run, and HEAD there resolves to whatever the
@@ -184,7 +168,7 @@ jobs:
             fi
             echo "---"
             echo
-            echo "Fork build of lat.md."
+            echo "Gliary, PlebeianTech’s distribution of lat.md."
             echo
             echo "Install the CLI:"
             echo
@@ -249,16 +233,6 @@ jobs:
             echo "No NPM_TOKEN and no OIDC credential — skipping the npm publish."
             exit 0
           fi
-          # A dist-tag is required, not cosmetic: every fork release is a
-          # semver prerelease (the -fork.N suffix), and npm refuses to publish
-          # one without an explicit --tag rather than silently moving `latest`.
-          #
-          # It has to be `latest`. Trusted Publishing mints a PUBLISH-SCOPED
-          # credential, so the tag set here is the only one CI can ever apply —
-          # a follow-up `npm dist-tag add` is answered with 401. Publishing
-          # under fork-N instead would strand `latest` on whichever build went
-          # out first, and `mise use -g npm:@plebeiantech/lat.md@latest`
-          # resolves through that tag.
           if ! npm view "@plebeiantech/lat.md-core" version >/dev/null 2>&1; then
             echo "First publish of core package. OIDC requires the package to exist. Dropping --provenance."
             (cd packages/core && npm publish --access public --tag latest)
@@ -273,14 +247,3 @@ jobs:
           else
             echo "@plebeiantech/lat.md@$VER is already published, skipping."
           fi
-
-          # The per-release fork-N tag is a convenience, not load-bearing:
-          # pinning works by exact version regardless. It needs dist-tag
-          # permission, which OIDC does not grant, so this is best-effort and
-          # never fails the release.
-          if npm dist-tag add "@plebeiantech/lat.md@$VER" "$FORKTAG" 2>/dev/null; then
-            echo "Tagged $VER as $FORKTAG."
-          else
-            echo "Could not add the $FORKTAG tag — Trusted Publishing credentials are publish-scoped. Pin by exact version instead: @plebeiantech/lat.md@$VER"
-          fi
-          npm dist-tag add "@plebeiantech/lat.md-core@$VER" "$FORKTAG" 2>/dev/null || true

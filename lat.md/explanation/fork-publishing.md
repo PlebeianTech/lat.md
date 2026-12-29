@@ -46,19 +46,17 @@ This is temporary by construction. The day upstream publishes `@lat.md/server`, 
 
 ## Fork versioning
 
-The fork's version is a `-fork.N` prerelease of the *next* upstream patch — `0.12.3-fork.1`, not `0.12.2-fork.2`.
+Starting with 1.0.0, Gliary follows its own semantic version sequence. The CLI and core package share a stable X.Y.Z version and a vX.Y.Z Git tag. We record the upstream Lat revision separately.
 
-A `-fork` prerelease of the current version sorts **below** that version under semver, so `0.12.2-fork.1` reads as older than upstream's `0.12.2` and the CLI reports itself out of date. Anchoring to the next patch keeps the fork sorting above the release it is built from.
-
-The suffix is also load-bearing at runtime: [[fork-publishing#Publishing#Plugin distribution]] uses it to tell a fork build from an upstream one on `PATH`.
+Earlier releases used a `-fork.N` suffix. The [[fork-publishing#Publishing#Plugin distribution]] guard now checks `lat --distribution` so the two CLIs can share a version number.
 
 ## Release notes
 
-Every release carries notes. The workflow uses `.github/release-notes/vX.Y.Z-fork.N.md` when that file exists, and derives the section from the commit range since the previous tag when it does not.
+Every release carries notes. The workflow uses `.github/release-notes/vX.Y.Z.md` when that file exists, and derives the section from the commit range since the previous tag when it does not.
 
 Two failure modes are worth avoiding and the fallback avoids both. A release blocked on notes nobody wrote is a release that does not happen; notes that live only in a file someone must remember to update are notes that go stale silently. A derived default is always accurate and never blocking, and prose replaces it whenever prose is worth writing.
 
-The previous tag comes from `git describe --tags --abbrev=0 "v$VER^"` rather than a sorted tag list, so the answer follows ancestry and does not depend on how `-fork.N` suffixes sort. That needs history, which is why the release job checks out with `fetch-depth: 0` where every other job in this repository does not.
+The workflow walks the first-parent history with `git describe` to find the previous stable Gliary tag or legacy `-fork.N` tag. Checking out the full history keeps the comparison link intact across upstream merges.
 
 Notes are attached on create **and** on re-run: the workflow calls `gh release edit --notes-file` when the release already exists, so a re-triggered build corrects them rather than leaving the first attempt's text in place.
 
@@ -70,13 +68,13 @@ GitHub Actions workflow at `.github/workflows/publish.yml`, triggered by a `v*` 
 
 1. **Toolchain setup** — Node 22 + pnpm and a Rust toolchain with the `wasm32-unknown-unknown` target, plus ripgrep so both code-ref scan paths are exercised
 2. **Build and tests** — `pnpm install --frozen-lockfile`, `pnpm buildall`, then `pnpm vitest run`
-3. **Release guards** — guards failing the run rather than cutting a bad release: package name must be `@plebeiantech/lat.md`, core must be `@plebeiantech/lat.md-core` with matching version, version must carry a `-fork.` suffix, and tag must equal `v$VERSION`
+3. **Release guards** — verify the names `@plebeiantech/lat.md` and `@plebeiantech/lat.md-core`, matching stable versions starting at 1.0.0, and a matching `v$VERSION` tag on tag pushes
 4. **Packing** — `pnpm pack` for both the main CLI and core
 5. **Installability** — the tarball is installed into a prefix outside the repository and run from there, so a package that cannot be installed fails the release instead of reaching npm
-6. **Publishing to npm** — core is published first, then the main package with `npm publish --provenance --access public --tag latest`, followed by `fork-N` dist-tags. Last so it cannot block the release; skipped when already on npm, or when neither OIDC nor `NPM_TOKEN` is available
-7. **The GitHub Release** — creates the `vX.Y.Z-fork.N` release with all tarball assets attached, or uploads to an existing one with `--clobber`. Runs before the publish step above
+6. **GitHub Release** — attach the tarballs to the release for `vX.Y.Z` and replace assets on reruns
+7. **npm** — publish core first, then the CLI with `--provenance --access public --tag latest`. Skip versions already published.
 
-The job holds only `contents: write`; with no `NPM_TOKEN` set, nothing in it contacts a registry at all.
+The job uses `contents: write` for GitHub Releases and `id-token: write` for npm Trusted Publishing.
 
 ## The installability gate
 
@@ -104,11 +102,7 @@ Because npm's Trusted Publishing requires a package to exist before it can be co
 
 ## Dist-tags
 
-Every fork version is a semver **prerelease** — the `-fork.N` suffix guarantees it — so npm refuses to publish it without an explicit `--tag` rather than silently moving `latest`.
-
-That tag is `latest`, and it has to be. Trusted Publishing mints a **publish-scoped** credential: the tag chosen at publish time is the only one CI can ever apply, and a follow-up `npm dist-tag add` is answered with a `401`. Publishing under a per-release `fork-N` tag instead would strand `latest` on whichever build shipped first.
-
-The workflow still attempts a `fork-N` tag afterwards, best-effort and never fatal, so it starts working the day a token with dist-tag permission exists. Nothing depends on it: pinning a build works by exact version either way.
+Both packages publish directly under `latest`. Pin an exact version for reproducible installations. To see the current tags, run
 
 ```
 npm view @plebeiantech/lat.md dist-tags
@@ -120,7 +114,7 @@ Mise requires both release age and trust policy exceptions when installing this 
 
 Two separate checks affect installations under mise's default installer (aube).
 
-The `minimum_release_age` check quarantines newly published versions, which `minimum_release_age_excludes` waives for `npm:@plebeiantech/lat.md`. `prereleases` defaults to false and hides every `-fork.N` build from `mise ls-remote`, but an explicit `@latest` resolves through the dist-tag and is unaffected.
+The `minimum_release_age` check quarantines newly published versions, which `minimum_release_age_excludes` waives for `npm:@plebeiantech/lat.md`.
 
 In addition, aube enforces `trustPolicy=no-downgrade`. Because upstream published `@lat.md/embed@0.2.0` with GitHub Actions SLSA provenance but published `@lat.md/embed@0.2.1` manually without attestations, aube flags the dependency as a trust downgrade unless waived via `trust_policy_excludes = ["@lat.md/embed@0.2.1"]` on the tool definition.
 
@@ -137,8 +131,8 @@ Installed user-scoped, its hooks fire in every project on the machine, and `/plu
 
 The plugin ships **hooks only** — no `dist/`. A built CLI needs its runtime `node_modules` beside it, which no plugin repository should carry, so [[src/cli/hook.ts]] is reached through a separately installed binary rather than one bundled with the hooks.
 
-`hooks/lat-guard.sh` resolves that binary from two sources in order: a `dist/` beside the plugin, which means the plugin is running out of a development checkout of this fork; otherwise `lat` on `PATH`, accepted only if `lat --version` contains `-fork`.
+`hooks/lat-guard.sh` first looks for a development build under the plugin’s `dist/` directory. Otherwise it accepts `lat` on `PATH` when `lat --distribution` prints `@plebeiantech/lat.md`. For older builds without that flag, it checks for `-fork.N` in the version. This keeps the hooks from silently running upstream Lat without Gliary’s checks.
 
-That check is the reason the version suffix exists. An upstream CLI answers `hook claude UserPromptSubmit` perfectly happily and without any of the checks these hooks assume, so a session would look grounded while running none of them — worse than the hook not firing at all.
+Older guards require the version suffix, so the 1.0 upgrade also requires a plugin update.
 
 The walk up for a `lat.md/` skips any `lat.md` that holds a `.git`, because a git repository named `lat.md` is a checkout of a project and not a docs directory: without the skip, a session rooted in a parent of this fork treated the whole checkout as docs and `check index --fix` wrote index files across it. The accepted trade-off is that a project whose docs directory is itself a repository or submodule is skipped too. The walk passes over such a repository and keeps going. If a plain `lat.md/` exists further up, the hooks run only against that one. If none does, nothing runs and no `lat init` notice appears, because following the notice would run `init` inside that repository.
