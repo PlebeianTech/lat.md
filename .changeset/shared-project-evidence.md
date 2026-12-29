@@ -1,4 +1,4 @@
 ---
 ---
 
-Fork release v0.13.15-fork.4 adds scoped project evidence and opt-in session history.
+Fork release v1.0.0 adds scoped project evidence and opt-in session history.

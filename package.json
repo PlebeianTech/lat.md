@@ -1,6 +1,6 @@
 {
   "name": "@plebeiantech/lat.md",
-  "version": "0.13.15-fork.4",
+  "version": "1.0.0",
   "description": "Gliary, PlebeianTech’s distribution of lat.md, connects Markdown documentation to source code and tests.",
   "type": "module",
   "packageManager": "pnpm@10.30.2",
