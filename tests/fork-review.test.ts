@@ -54,7 +54,18 @@ function project(): string {
 function run(root: string, symbol: string, ...flags: string[]) {
   return spawnSync(
     process.execPath,
-    ['--import', 'tsx', cli, '--dir', root, 'review', symbol, ...flags],
+    // Node 22 writes an experimental node:sqlite warning to the child's stderr.
+    [
+      '--disable-warning=ExperimentalWarning',
+      '--import',
+      'tsx',
+      cli,
+      '--dir',
+      root,
+      'review',
+      symbol,
+      ...flags,
+    ],
     {
       cwd: fileURLToPath(new URL('..', import.meta.url)),
       encoding: 'utf8',

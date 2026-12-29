@@ -85,3 +85,48 @@ describe('lat-guard.sh with a nested repository', () => {
     expect(result.stdout).toContain('has no `lat.md/` directory');
   });
 });
+
+it.each([
+  ['@plebeiantech/lat.md', '1.0.0', true],
+  ['', '0.13.15-fork.3', true],
+  ['', '1.0.0', false],
+  ['', '0.13.14', false],
+])('checks PATH identity %s for version %s', (identity, version, accepted) => {
+  const project = makeProject({ nestedRepo: false });
+  writeFileSync(
+    join(project, 'lat'),
+    `#!/bin/sh
+case "$1" in
+  --distribution) echo '${identity}';;
+  --version) echo '${version}';;
+  *) echo dispatched;;
+esac
+`,
+    { mode: 0o755 },
+  );
+  const result = spawnSync(
+    'sh',
+    [GUARD, 'hook', 'claude', 'UserPromptSubmit'],
+    {
+      cwd: project,
+      env: {
+        PATH: project + ':' + process.env.PATH,
+        CLAUDE_PROJECT_DIR: project,
+        CLAUDE_PLUGIN_ROOT: project,
+      },
+      encoding: 'utf8',
+    },
+  );
+  expect(result.status).toBe(0);
+  expect(result.stdout.trim()).toBe(accepted ? 'dispatched' : '');
+});
+
+it('identifies Gliary independently of its version number', () => {
+  const result = spawnSync(
+    process.execPath,
+    ['--import', 'tsx', 'src/cli/index.ts', '--distribution'],
+    { cwd: REPO_ROOT, encoding: 'utf8' },
+  );
+  expect(result.status, result.stderr).toBe(0);
+  expect(result.stdout.trim()).toBe('@plebeiantech/lat.md');
+});

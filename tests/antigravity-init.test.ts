@@ -157,6 +157,7 @@ describe('antigravity init', () => {
     undefined,
     'npx lat.md@latest',
     '/home/test/.local/share/mise/installs/npm-plebeiantech-lat-md/0.13.15-fork.1/node_modules/.bin/lat',
+    '/home/test/.local/share/mise/installs/npm-plebeiantech-lat-md/1.0.0/node_modules/.bin/lat',
     '/usr/bin/node /old/node_modules/@plebeiantech/lat.md/dist/src/cli/index.js',
   ])(
     'preserves JSONC and custom hooks across command switches (legacy %s)',

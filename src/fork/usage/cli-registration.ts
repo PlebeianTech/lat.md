@@ -9,6 +9,10 @@ import { installCliTap } from './cli-tap.js';
 import { registerUsageCommand } from './usage-cli.js';
 
 export function registerForkCli(program: Command): void {
+  program.option('--distribution', 'Print the CLI package name', () => {
+    console.log('@plebeiantech/lat.md');
+    process.exit(0);
+  });
   installCliTap(program);
   registerImpactCommand(program);
   registerReviewCommand(program);

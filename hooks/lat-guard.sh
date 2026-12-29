@@ -14,9 +14,8 @@
 # 2. It resolves the CLI once, in one place, and verifies what it found. A
 #    globally installed `lat` may be UPSTREAM's build rather than this fork's,
 #    and an upstream binary has none of the checks the hooks below assume.
-#    That used to be undetectable, because both builds reported 0.12.2; the
-#    fork now carries a `-fork` prerelease suffix, so the check is a version
-#    comparison rather than a hardcoded path.
+#    Gliary 1.0 identifies its package directly. Older builds used a
+#    distinctive prerelease suffix.
 #
 # Every path exits 0. A hook must never fail the tool call that triggered it.
 
@@ -48,12 +47,15 @@ if [ -f "${CLAUDE_PLUGIN_ROOT:-}/dist/src/cli/index.js" ]; then
   LAT_BIN="${CLAUDE_PLUGIN_ROOT}/dist/src/cli/index.js"
   LAT_CMD="node ${CLAUDE_PLUGIN_ROOT}/dist/src/cli/index.js"
 elif command -v lat >/dev/null 2>&1; then
-  case "$(lat --version 2>/dev/null)" in
-    *-fork*)
-      LAT_BIN="lat"
-      LAT_CMD="lat"
-      ;;
-  esac
+  distribution=$(lat --distribution 2>/dev/null || true)
+  if [ "$distribution" = "@plebeiantech/lat.md" ]; then
+    LAT_BIN="lat"
+  elif [ -z "$distribution" ]; then
+    case "$(lat --version 2>/dev/null)" in
+      *-fork.*) LAT_BIN="lat" ;;
+    esac
+  fi
+  LAT_CMD="$LAT_BIN"
 fi
 
 # Escape hatch for a repository that should never be treated as a lat.md

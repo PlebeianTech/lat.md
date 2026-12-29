@@ -215,7 +215,7 @@ function isLegacyGeminiCommand(command: unknown): boolean {
   if (typeof command !== 'string') return false;
   // A local installation can move when mise or Node upgrades.
   if (
-    /^\/[\w./@+-]+\/mise\/installs\/npm-plebeiantech-lat-md\/\d+\.\d+\.\d+-fork\.\d+\/node_modules\/\.bin\/lat hook gemini AfterTool$/.test(
+    /^\/[\w./@+-]+\/mise\/installs\/npm-plebeiantech-lat-md\/\d+\.\d+\.\d+(?:-fork\.\d+)?\/node_modules\/\.bin\/lat hook gemini AfterTool$/.test(
       command,
     ) ||
     /^\/[\w./@+-]+\/node \/[\w./@+-]+\/node_modules\/@plebeiantech\/lat\.md\/dist\/src\/cli\/index\.js hook gemini AfterTool$/.test(
