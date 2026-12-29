@@ -15,7 +15,11 @@ function privateFiles(file: string): boolean {
     }
   }
   return ['', '-wal', '-shm', '-journal'].every((suffix) => {
-    const stat = lstatSync(file + suffix, { throwIfNoEntry: false });
+    let stat = lstatSync(file + suffix, { throwIfNoEntry: false });
+    // The last WAL connection can unlink a sidecar during lstat on macOS.
+    // Check its replacement with the same ownership and mode rules.
+    if (suffix && stat?.nlink === 0)
+      stat = lstatSync(file + suffix, { throwIfNoEntry: false });
     return stat
       ? stat.isFile() &&
           stat.nlink === 1 &&
@@ -74,8 +78,10 @@ export function withDb<T>(
     const db = new sqlite.DatabaseSync(file);
     try {
       // Only a bounded integer is interpolated. SQLite PRAGMAs cannot bind parameters.
-      const timeout = Math.min(100, Math.floor(deadline - Date.now()));
-      if (timeout <= 0) return null;
+      const remaining = Math.floor(deadline - Date.now());
+      // Leave budget for the remaining statements and acknowledgement.
+      const timeout = Math.min(1000, Math.max(1, Math.floor(remaining / 4)));
+      if (remaining <= 0) return null;
       db.exec(`PRAGMA busy_timeout=${timeout}; PRAGMA trusted_schema=OFF`);
       const version = db.prepare('PRAGMA user_version').get()?.user_version;
       if (version !== 0 && version !== 1) return null;

@@ -1,6 +1,7 @@
 import { execFileSync } from 'node:child_process';
 import {
   chmodSync,
+  lstatSync,
   mkdirSync,
   mkdtempSync,
   readFileSync,
@@ -14,6 +15,11 @@ import { join } from 'node:path';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { type MemoryScope, resolveScope } from '../src/fork/memory/scope.js';
 import { transaction, withDb, type MemoryDb } from '../src/fork/memory/db.js';
+
+vi.mock('node:fs', async (original) => {
+  const fs = await original<typeof import('node:fs')>();
+  return { ...fs, lstatSync: vi.fn(fs.lstatSync) };
+});
 
 let home: string, scope: MemoryScope, file: string;
 beforeEach(() => {
@@ -135,4 +141,27 @@ it('rejects unsafe paths, corruption, read-only files and unsupported runtimes',
   chmodSync(file, 0o600);
   vi.spyOn(process, 'getBuiltinModule').mockReturnValue(undefined);
   expect(withDb(scope, Date.now() + 1000, () => true)).toBeNull();
+});
+
+it('rechecks a sidecar removed by the last connection during inspection', async () => {
+  const fs = (await import('node:fs')).default;
+  const stat = fs.lstatSync;
+  const removed = vi.mocked(lstatSync).mockImplementation(((
+    path: string,
+    opts: object,
+  ) => {
+    if (path === file + '-wal') {
+      removed.mockImplementation(stat);
+      return Object.assign(stat(file), { nlink: 0 });
+    }
+    return stat(path, opts);
+  }) as typeof stat);
+  expect(withDb(scope, Date.now() + 1000, initialize)).toEqual([]);
+});
+
+it('uses more than a short hook wait when a longer operation can afford it', () => {
+  const busy = (db: MemoryDb) =>
+    Number(db.prepare('PRAGMA busy_timeout').get()?.timeout);
+  expect(withDb(scope, Date.now() + 15000, busy)).toBeGreaterThan(100);
+  expect(withDb(scope, Date.now() + 400, busy)).toBeLessThanOrEqual(100);
 });
