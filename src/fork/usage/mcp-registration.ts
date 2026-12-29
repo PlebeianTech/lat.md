@@ -1,3 +1,4 @@
+import { registerHistoryTools } from '../memory/mcp.js';
 import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { findProjectRoot } from '@plebeiantech/lat.md-core/project-discovery';
 import { installMcpTap } from './mcp-tap.js';
@@ -7,4 +8,5 @@ import { registerUsageTool } from './mcp-usage-tool.js';
 export function registerForkMcp(server: McpServer): void {
   installMcpTap(server, () => findProjectRoot());
   registerUsageTool(server, () => findProjectRoot());
+  registerHistoryTools(server, findProjectRoot());
 }
