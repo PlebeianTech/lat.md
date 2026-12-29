@@ -45,6 +45,7 @@ import {
   handleAntigravityHook,
   isManualValidationOptOut,
 } from '../fork/antigravity-hook.js';
+import { emitPostToolContext } from '../fork/memory/dispatch.js';
 import { claudeReadRefAdvice } from '../fork/read-ref-claude-hook.js';
 import { reviewAdviceForPostToolUse } from '../fork/read-review-advice.js';
 import { geminiReadHook } from '../fork/read-review-google.js';
@@ -265,25 +266,26 @@ async function handleUserPromptSubmit(): Promise<void> {
  * errors) is swallowed and simply produces no output — it must never fail
  * the edit that triggered it.
  */
-async function handlePostToolUse(agent: 'claude' | 'codex'): Promise<void> {
+async function handlePostToolUse(
+  agent: 'claude' | 'codex',
+  hook: 'PostToolUse' | 'PostToolUseFailure' = 'PostToolUse',
+): Promise<void> {
   try {
     const raw = await readStdin();
     const input = JSON.parse(raw) as PostToolUseInput;
-    const eventName = input.hook_event_name ?? 'PostToolUse';
     const toolName = input.tool_name ?? '';
-    if (!/^(Edit|Write|MultiEdit)$/.test(toolName)) {
+    let advice: string | null = null;
+    if (hook === 'PostToolUse' && /^(Edit|Write|MultiEdit)$/.test(toolName)) {
+      advice = computeCommentReminder(input);
+    } else if (hook === 'PostToolUse') {
       const hint = await reviewAdviceForPostToolUse(input, agent);
       const refs =
         agent === 'claude' && toolName === 'Read'
           ? claudeReadRefAdvice(input)
           : null;
-      const advice = [refs, hint].filter(Boolean).join('\n\n');
-      if (advice) outputPostToolUse(eventName, advice);
-      return;
+      advice = [refs, hint].filter(Boolean).join('\n\n');
     }
-
-    const context = computeCommentReminder(input);
-    if (context) outputPostToolUse(eventName, context);
+    await emitPostToolContext(agent, hook, input, advice, outputPostToolUse);
   } catch {
     // Never fail the tool call over a malformed payload or an fs error.
   }
@@ -672,11 +674,12 @@ export async function hookCmd(agent: string, event?: string): Promise<void> {
           await handlePreToolUse(readStdin);
           return;
         case 'PostToolUse':
-          await handlePostToolUse('claude');
+        case 'PostToolUseFailure':
+          await handlePostToolUse('claude', event);
           return;
         default:
           console.error(
-            `Unknown hook event for claude: ${event}. Supported: UserPromptSubmit, PreToolUse, Stop, PostToolUse`,
+            `Unknown hook event for claude: ${event}. Supported: UserPromptSubmit, PreToolUse, Stop, PostToolUse, PostToolUseFailure`,
           );
           process.exit(1);
       }
