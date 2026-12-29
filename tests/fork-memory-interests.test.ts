@@ -1,13 +1,20 @@
+import { realpathSync, mkdtempSync, mkdirSync, writeFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { tmpdir } from 'node:os';
+import { rmDirBestEffort } from './util.js';
 import { DatabaseSync } from 'node:sqlite';
-import { afterEach, beforeEach, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, expect, it } from 'vitest';
 import {
   activeInterests,
   trackInterests,
 } from '../src/fork/memory/interests.js';
-import { expandSubjects } from '../src/fork/memory/links.js';
+import {
+  buildLinks,
+  linkGeneration,
+  publishLinks,
+} from '../src/fork/memory/links.js';
 import type { MemoryScope } from '../src/fork/memory/scope.js';
 
-vi.mock('../src/fork/memory/links.js', () => ({ expandSubjects: vi.fn() }));
 let db: DatabaseSync;
 const scope: MemoryScope = {
   projectKey: 'project',
@@ -23,22 +30,39 @@ const read = (agent: MemoryScope, now = 1) =>
   activeInterests(db, agent, Date.now() + 1000, now);
 beforeEach(() => {
   db = new DatabaseSync(':memory:');
-  vi.mocked(expandSubjects).mockReturnValue([]);
 });
 afterEach(() => db.close());
 
-it('matches two siblings via one common section and drops the edge on invalidation', () => {
-  vi.mocked(expandSubjects).mockImplementation((_db, _scope, subjects) =>
-    subjects.some((s) => ['a.ts', 'b.ts'].includes(s)) ? ['rules#Rules'] : [],
-  );
-  trackInterests(db, scope, ['a.ts'], 1);
-  trackInterests(db, b, ['b.ts'], 1);
-  trackInterests(db, c, ['other/a.ts'], 1);
-  expect(read(scope)).toEqual(['a.ts', 'rules#Rules']);
-  expect(read(b)).toEqual(['b.ts', 'rules#Rules']);
-  expect(read(c)).toEqual(['other/a.ts']);
-  vi.mocked(expandSubjects).mockReturnValue([]);
-  expect(read(b)).toEqual(['b.ts']);
+it('matches two siblings via one common section and drops the edge on invalidation', async () => {
+  const root = realpathSync(mkdtempSync(join(tmpdir(), 'interests-')));
+  try {
+    const left = { ...scope, root },
+      right = { ...b, root };
+    mkdirSync(join(root, 'lat.md'));
+    const doc = join(root, 'lat.md', 'rules.md');
+    writeFileSync(doc, '# Rules\n\n[[./a.ts#left]] and [[./b.ts#right]]');
+    const deadline = Date.now() + 5000;
+    for (const [file, symbol] of [
+      ['a.ts', 'left'],
+      ['b.ts', 'right'],
+    ]) {
+      writeFileSync(join(root, file), 'export function ' + symbol + '() {}');
+      const target = file + '#' + symbol;
+      const generation = linkGeneration(left, target, deadline)!;
+      const links = await buildLinks(left, target, generation);
+      expect(publishLinks(db, left, links!, deadline)).toBe(true);
+    }
+    trackInterests(db, left, ['a.ts'], 1);
+    trackInterests(db, right, ['b.ts'], 1);
+    trackInterests(db, c, ['other/a.ts'], 1);
+    expect(read(left)).toContain('lat.md/rules#Rules');
+    expect(read(right)).toContain('lat.md/rules#Rules');
+    expect(read(c)).toEqual(['other/a.ts']);
+    writeFileSync(doc, '# Rules');
+    expect(read(right)).toEqual(['b.ts']);
+  } finally {
+    rmDirBestEffort(root);
+  }
 });
 
 it('keeps exact subjects on a cold index, bounds fanout and expires idle interests independently', () => {
@@ -55,10 +79,11 @@ it('keeps exact subjects on a cold index, bounds fanout and expires idle interes
   trackInterests(db, scope, ['ENOENT'], 10 * minute);
   expect(read(scope, 16 * minute)).toEqual(['ENOENT']);
   expect(read(scope, 30 * minute)).toEqual([]);
-  vi.mocked(expandSubjects).mockReturnValue(
+  trackInterests(
+    db,
+    b,
     Array.from({ length: 500 }, (_, i) => 'edge' + i),
+    1,
   );
-  trackInterests(db, b, ['source.ts'], 1);
-  expect(read(b).length).toBeLessThanOrEqual(64);
-  expect(read(b)[0]).toBe('source.ts');
+  expect(read(b)).toHaveLength(64);
 });
