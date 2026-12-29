@@ -86,7 +86,7 @@ export function buildImpactIndex(
 }
 
 // Mirrors buildGraph's private test-spec rule, which graph-export.ts does not export.
-function findTestSpecFiles(files: GraphSourceFile[]): Set<string> {
+export function findTestSpecFiles(files: GraphSourceFile[]): Set<string> {
   const specs = new Set<string>();
   for (const file of files) {
     const posixPath = toPosix(file.relPath);

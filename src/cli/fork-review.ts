@@ -8,7 +8,7 @@ import {
   projectPath,
   type MemoryScope,
 } from '../fork/memory/scope.js';
-import type { Links } from '../fork/memory/links.js';
+import { linkGeneration, type Links } from '../fork/memory/links.js';
 import type { Command } from 'commander';
 import { handleResult } from '@plebeiantech/lat.md-core/cli';
 import { resolveContext } from '@plebeiantech/lat.md-core/cli/context';
@@ -25,6 +25,7 @@ import {
   AmbiguousReviewSymbol,
   collectSymbolEvidence,
   loadImpactIndex,
+  type ImpactIndex,
 } from './impact.js';
 
 const BUDGET_BYTES = 2500;
@@ -94,25 +95,40 @@ async function reviewEvidence(
   includeCallers: boolean,
 ) {
   const scope = resolveScope(ctx.projectRoot);
+  let index: ImpactIndex | undefined;
   if (scope && join(scope.root, 'lat.md') === ctx.latDir) {
+    let generation: string | undefined;
+    const deadline = Date.now() + 10000;
     const links = await lookupReview(
       scope,
       query,
-      Date.now() + 10000,
-      undefined,
+      deadline,
+      (built, stamp) => {
+        generation = stamp;
+        index = built;
+      },
       includeCallers,
     );
     if (links) {
       try {
         const current = currentSections(scope, links);
-        if (current) return current;
+        if (current) return { evidence: current, index };
       } catch {
         // The file moved between lookup and display. Resolve again below.
       }
+      index = undefined;
+    } else if (index && generation !== linkGeneration(scope, query, deadline)) {
+      index = undefined;
     }
   }
-  const index = await loadImpactIndex(ctx, { joinCommentSymbols: false });
-  return collectSymbolEvidence(index, ctx.projectRoot, query, 'review');
+  index ??= await loadImpactIndex(ctx, { joinCommentSymbols: false });
+  const evidence = await collectSymbolEvidence(
+    index,
+    ctx.projectRoot,
+    query,
+    'review',
+  );
+  return { evidence, index };
 }
 
 async function reviewSymbol(
@@ -120,13 +136,14 @@ async function reviewSymbol(
   query: string,
   includeCallers: boolean,
 ): Promise<CmdResult> {
-  let evidence;
+  let review;
   try {
-    evidence = await reviewEvidence(ctx, query, includeCallers);
+    review = await reviewEvidence(ctx, query, includeCallers);
   } catch (error) {
     if (!(error instanceof AmbiguousReviewSymbol)) throw error;
     return { output: `error: ${error.message}`, isError: true };
   }
+  const { evidence } = review;
   if (!evidence) {
     return {
       output: 'error: no matching symbol found (expected <file>#<symbol>)',
@@ -165,7 +182,9 @@ async function reviewSymbol(
       } else {
         note =
           'Caller evidence from a configured provider (index revision unknown).';
-        const index = await loadImpactIndex(ctx, { joinCommentSymbols: false });
+        const index =
+          review.index ??
+          (await loadImpactIndex(ctx, { joinCommentSymbols: false }));
         const linked = await Promise.all(
           callers
             .slice(0, 3)

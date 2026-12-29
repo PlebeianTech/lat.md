@@ -1,3 +1,4 @@
+import type { ImpactIndex } from '../../cli/impact.js';
 import { createHash } from 'node:crypto';
 import { lstatSync, readdirSync, readFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
@@ -5,7 +6,7 @@ import { PARSER_CACHE_VERSION } from '@plebeiantech/lat.md-core/parser-cache';
 import { plainStyler } from '@plebeiantech/lat.md-core/context';
 import type { Section } from '@plebeiantech/lat.md-core/lattice-model';
 import { normalizeRepositoryPath } from '@plebeiantech/lat.md-core/repository-path';
-import { projectPath, type MemoryScope } from './scope.js';
+import { projectPath, providerKey, type MemoryScope } from './scope.js';
 import type { MemoryDb } from './db.js';
 
 type Location = Pick<Section, 'id' | 'filePath' | 'startLine'>;
@@ -22,7 +23,9 @@ export function linkGeneration(
   scope: MemoryScope,
   target: string,
   deadline: number,
+  size?: { entries: number; bytes: number },
 ): string | null {
+  if (process.env.GIT_INDEX_FILE !== undefined) return null;
   try {
     const file = normalizeRepositoryPath(target.split('#')[0]);
     if (Date.now() >= deadline || !file || !projectPath(scope, file))
@@ -46,12 +49,14 @@ export function linkGeneration(
           String(s?.ctimeNs),
         ]),
       );
+      return s;
     }
     function docs(dir: string) {
       for (const entry of readdirSync(join(scope.root, dir), {
         withFileTypes: true,
       }).sort((a, b) => (a.name < b.name ? -1 : 1))) {
         if (Date.now() >= deadline) throw new Error('deadline');
+        if (size) size.entries++;
         const path = join(dir, entry.name);
         if (
           entry.isDirectory() &&
@@ -59,12 +64,23 @@ export function linkGeneration(
           entry.name !== 'node_modules'
         )
           docs(path);
-        else if (entry.name.endsWith('.md') || entry.name === '.gitignore')
-          stamp(path);
+        else if (entry.name.endsWith('.md') || entry.name === '.gitignore') {
+          const stat = stamp(path);
+          if (!stat?.isFile()) throw new Error('not a document');
+          if (size) size.bytes += Number(stat.size);
+        }
       }
     }
     stamp(file);
     for (let dir = dirname(file); ; dir = dirname(dir)) {
+      // Nested projects can hide this file's comments from the parent scan.
+      if (
+        dir !== '.' &&
+        lstatSync(join(scope.root, dir, 'lat.md'), {
+          throwIfNoEntry: false,
+        })?.isDirectory()
+      )
+        return null;
       for (const config of [
         '.gitignore',
         '.ignore',
@@ -92,25 +108,57 @@ export function linkGeneration(
   }
 }
 
+async function documentIndex(projectRoot: string, deadline: number) {
+  const { buildGraph, loadWorkingTreeFiles } =
+    await import('../../graph-export.js');
+  const { buildImpactIndex, findTestSpecFiles } =
+    await import('../../cli/impact.js');
+  const { parseSections } = await import('@plebeiantech/lat.md-core/lattice');
+  if (Date.now() >= deadline) return;
+  const files = await loadWorkingTreeFiles(
+    join(projectRoot, 'lat.md'),
+    projectRoot,
+  );
+  const sections: Section[] = [];
+  for (const { relPath, content } of files) {
+    if (Date.now() >= deadline) return;
+    sections.push(
+      ...parseSections(join(projectRoot, relPath), content, projectRoot),
+    );
+  }
+  if (Date.now() >= deadline) return;
+  const graph = await buildGraph(files, projectRoot, false);
+  return buildImpactIndex(sections, graph.edges, findTestSpecFiles(files));
+}
+
 export async function buildLinks(
   scope: MemoryScope,
   target: string,
   generation: string,
-  onBuild?: () => void | Promise<void>,
+  onBuild?: (index: ImpactIndex, generation: string) => void | Promise<void>,
+  documentDeadline?: number,
 ): Promise<Links | undefined> {
   const { loadImpactIndex, collectSymbolEvidence } =
     await import('../../cli/impact.js');
   const projectRoot = scope.root;
-  await onBuild?.();
-  const index = await loadImpactIndex(
-    {
-      projectRoot,
-      latDir: join(projectRoot, 'lat.md'),
-      mode: 'cli',
-      styler: plainStyler,
-    },
-    { joinCommentSymbols: false },
-  );
+  const index =
+    documentDeadline !== undefined
+      ? await documentIndex(projectRoot, documentDeadline)
+      : await loadImpactIndex(
+          {
+            projectRoot,
+            latDir: join(projectRoot, 'lat.md'),
+            mode: 'cli',
+            styler: plainStyler,
+          },
+          { joinCommentSymbols: false },
+        );
+  if (
+    !index ||
+    (documentDeadline !== undefined && Date.now() >= documentDeadline)
+  )
+    return;
+  await onBuild?.(index, generation);
   const evidence = await collectSymbolEvidence(
     index,
     projectRoot,
@@ -218,11 +266,19 @@ export function expandSubjects(
     return [...result];
   const rows =
     db.prepare(`SELECT target,neighbor,generation FROM review_edges JOIN review_links USING(scope,target)
- WHERE scope=? AND subject=? AND expires>? ORDER BY neighbor,target LIMIT ?`);
+ WHERE scope IN (?,?,?) AND subject=? AND expires>? ORDER BY neighbor,target LIMIT ?`);
+  const cli = providerKey(scope.projectKey, 'cli');
   const generations = new Map<string, string | null>();
   for (const subject of subjects) {
     if (Date.now() >= deadline || result.size >= limit) break;
-    for (const row of rows.all(scope.key, subject, Date.now(), limit)) {
+    for (const row of rows.all(
+      scope.key,
+      scope.key + ':docs',
+      cli,
+      subject,
+      Date.now(),
+      limit,
+    )) {
       if (Date.now() >= deadline || result.size >= limit) break;
       const target = String(row.target);
       if (!generations.has(target))

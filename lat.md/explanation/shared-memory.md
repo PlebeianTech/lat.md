@@ -20,6 +20,10 @@ The [[memory-hosts|host checks]] confirmed Claude Code reads, edits, writes and 
 
 For example, Claude Code can report an unambiguous `cat main.ts` read or a failed `node main.ts` execution with a recognized error code. A single-file `node --test main.test.js` can supply an outcome. Compound commands and background jobs are skipped. The hook never runs the command again.
 
+When a read identifies one symbol, the hook looks for current rule and test references from the same provider or a plain `lat review` in this worktree. On a cache miss, it follows wiki links in `lat.md/` and refreshes them after edits. This lookup covers trees with at most 128 entries and 32 KiB of Markdown and ignore files.
+
+The hook leaves source comment scans to `lat review`. Run that command for links from `@lat:` comments, larger projects or lookups that ran out of time. A later read can reuse the full result.
+
 A matching failure can bring back an earlier execution by the same agent. The triggering execution cannot count as its own precedent. Hook context contains bounded identifiers and outcomes. It excludes raw commands, output, transcripts, assistant messages and theories about causes.
 
 ## Inspect the evidence

@@ -49,6 +49,15 @@ const expand = () =>
   withDb(scope, deadline(), (db) =>
     expandSubjects(db, scope, ['a.ts'], 5, deadline()),
   );
+it('bypasses cached links when Git uses an alternate index', async () => {
+  const value = (await build())!;
+  withDb(scope, deadline(), (db) => publishLinks(db, scope, value, deadline()));
+  expect(expand()).toContain('lat.md/rule#Rule');
+  vi.stubEnv('GIT_INDEX_FILE', join(home, 'alternate-index'));
+  expect(generation()).toBeNull();
+  expect(expand()).toEqual(['a.ts']);
+});
+
 it('reads indexed relationships in another process and drops deleted links without a commit', async () => {
   const value = (await build())!;
   expect(value.direct[0].sources).toEqual(['wiki link', '@lat']);
@@ -106,6 +115,28 @@ it('rejects stale publication on additions, removals, renames and configuration 
       ),
     ).toBe(false);
   }
+});
+it('bypasses cached parent links when an ancestor becomes a nested project', async () => {
+  mkdirSync(join(root, 'pkg/src'), { recursive: true });
+  renameSync(join(root, 'a.ts'), join(root, 'pkg/src/a.ts'));
+  const nested = 'pkg/src/' + target;
+  const before = linkGeneration(scope, nested, deadline())!;
+  const value = (await buildLinks(scope, nested, before))!;
+  expect(value.direct[0].sources).toEqual(['@lat']);
+  expect(
+    withDb(scope, deadline(), (db) =>
+      publishLinks(db, scope, value, deadline()),
+    ),
+  ).toBe(true);
+  const read = () =>
+    withDb(scope, deadline(), (db) =>
+      readLinks(db, scope, nested, before, deadline()),
+    );
+  expect(read()).toEqual(value);
+  mkdirSync(join(root, 'pkg/lat.md'));
+  write('pkg/lat.md/index.md', '# Nested');
+  expect(read()).toBeNull();
+  expect(linkGeneration(scope, nested, deadline())).toBeNull();
 });
 it('rejects ambiguous declarations', async () => {
   write('a.ts', 'class App { get go(){return 1} set go(x:number){} }');

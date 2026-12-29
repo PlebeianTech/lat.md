@@ -10,6 +10,10 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { beforeEach, afterEach, expect, it, vi } from 'vitest';
+import { Command } from 'commander';
+import * as impact from '../src/cli/impact.js';
+import * as callers from '../src/knowledge/callers.js';
+import { registerReviewCommand } from '../src/cli/fork-review.js';
 import { lookupReview } from '../src/fork/memory/review.js';
 import { resolveScope, type MemoryScope } from '../src/fork/memory/scope.js';
 import { rmDirBestEffort } from './util.js';
@@ -137,3 +141,96 @@ it('shares the explicit CLI lookup and keeps excerpts out of storage', async () 
   ).toBe(false);
   expect(run(scope.root)).toEqual(output);
 }, 60000);
+
+it('loads one graph on a cold caller review and asks again on a warm hit', async ({
+  onTestFinished,
+}) => {
+  onTestFinished(() => {
+    vi.restoreAllMocks();
+  });
+  writeFileSync(join(scope.root, 'b.ts'), 'export function start() {}');
+  writeFileSync(
+    join(scope.root, 'lat.md/caller.md'),
+    '# Caller\n\n[[b.ts#start]]',
+  );
+  const loads = vi.spyOn(impact, 'loadImpactIndex');
+  const provider = vi.spyOn(callers, 'lookupCallers').mockResolvedValue({
+    status: 'ok',
+    callers: new Map([[target, [{ file: 'b.ts', name: 'start', line: 1 }]]]),
+  });
+  const out = vi.spyOn(console, 'log').mockImplementation(() => {});
+  async function review() {
+    const program = new Command().option('--dir <path>');
+    registerReviewCommand(program);
+    await program.parseAsync(
+      ['--dir', scope.root, 'review', target, '--callers'],
+      { from: 'user' },
+    );
+    return out.mock.calls.at(-1)![0];
+  }
+  expect(await review()).toContain('[via caller]');
+  expect(loads).toHaveBeenCalledOnce();
+  provider.mockResolvedValueOnce({ status: 'ok', callers: new Map() });
+  expect(await review()).toContain('No callers reported');
+  expect(loads).toHaveBeenCalledOnce();
+  expect(await review()).toContain('[via caller]');
+  expect(loads).toHaveBeenCalledTimes(2);
+  expect(provider).toHaveBeenCalledTimes(3);
+});
+
+it.each([
+  ['a.ts#absent', 'no matching symbol'],
+  ['a.ts#App#start', 'ambiguous symbol'],
+])('loads a single graph for cold review of %s', async (query, message) => {
+  writeFileSync(
+    join(scope.root, 'a.ts'),
+    'class App { get start() { return 1; } set start(v:number) {} }',
+  );
+  const loads = vi.spyOn(impact, 'loadImpactIndex');
+  const error = vi.spyOn(console, 'error').mockImplementation(() => {});
+  vi.spyOn(process, 'exit').mockImplementation(() => {
+    throw new Error('exit');
+  });
+  try {
+    const program = new Command().option('--dir <path>');
+    registerReviewCommand(program);
+    await expect(
+      program.parseAsync(['--dir', scope.root, 'review', query], {
+        from: 'user',
+      }),
+    ).rejects.toThrow('exit');
+    expect(error).toHaveBeenCalledWith(expect.stringContaining(message));
+    expect(loads).toHaveBeenCalledOnce();
+  } finally {
+    vi.restoreAllMocks();
+  }
+});
+
+it('reloads a cold review graph if the documents change during a build', async ({
+  onTestFinished,
+}) => {
+  onTestFinished(() => {
+    vi.restoreAllMocks();
+  });
+  const load = impact.loadImpactIndex;
+  const loads = vi
+    .spyOn(impact, 'loadImpactIndex')
+    .mockImplementationOnce(async (...args) => {
+      const index = await load(...args);
+      writeFileSync(
+        join(scope.root, 'lat.md/rule.md'),
+        '# New rule\n\n[[a.ts#go]]',
+      );
+      return index;
+    });
+  const out = vi.spyOn(console, 'log').mockImplementation(() => {});
+  const program = new Command().option('--dir <path>');
+  registerReviewCommand(program);
+  await program.parseAsync(['--dir', scope.root, 'review', target], {
+    from: 'user',
+  });
+  expect(out).toHaveBeenCalledWith(
+    expect.stringContaining('lat.md/rule#New rule'),
+  );
+  expect(loads).toHaveBeenCalledTimes(2);
+});

@@ -15,7 +15,9 @@ The script prints one JSON record per burst with expected and delivered observat
 
 The sender records two revisions of `a.ts#foo` before the readers subscribe. The first is stale. All Node readers signal readiness before the controller starts a burst. They reuse processes across phases with fresh session IDs. Each should receive only the current observation once and resolve exactly one current section. The same recipient on a second hook, a session interested in `other.ts` and a Codex session with the same ID as the Claude recipient should each receive nothing.
 
-The counter runs immediately before `loadImpactIndex`. Cold readers expect one shared callback. Warm readers expect none. During the edit phase the controller changes a linked heading inside an in-flight build, checks that lookup returns no result, then releases readers against the new heading. For recovery it kills a separate owner with SIGKILL inside its callback before indexing. Both phases count this extra callback separately and expect one fresh build among the readers.
+In the recorded runs, the callback counted builds immediately before `loadImpactIndex`, and the controller killed the recovery owner before indexing. The current script counts builds and interrupts the owner in the same callback after `loadImpactIndex` returns and before publication.
+
+Cold readers expect one shared callback. Warm readers expect none. During the edit phase the controller changes a linked heading inside the callback, checks that lookup returns no result, then releases readers against the new heading. For recovery it kills a separate owner with SIGKILL inside its callback. Both phases count this extra callback separately and expect one fresh build among the readers.
 
 ## Measurements
 
