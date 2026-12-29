@@ -131,3 +131,24 @@ it('does not publish when a generation cannot be determined', async () => {
     ),
   ).toBe(false);
 });
+it('expires both evidence and edges, with a bounded exact-only fallback', async () => {
+  const value = (await build())!;
+  expect(
+    withDb(scope, deadline(), (db) => {
+      publishLinks(db, scope, value, deadline());
+      return expandSubjects(db, scope, ['a.ts'], 2, deadline());
+    }),
+  ).toHaveLength(2);
+  const now = Date.now();
+  vi.spyOn(Date, 'now').mockReturnValue(now + 3600001);
+  try {
+    expect(expand()).toEqual(['a.ts']);
+    expect(
+      withDb(scope, deadline(), (db) =>
+        readLinks(db, scope, target, value.generation, deadline()),
+      ),
+    ).toBeNull();
+  } finally {
+    vi.restoreAllMocks();
+  }
+});
