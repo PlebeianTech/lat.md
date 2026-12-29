@@ -92,6 +92,16 @@ it('keeps the index fix exclusive to edits and runs Claude shell hooks once', ()
   expect(forTool(hooks.PostToolUseFailure, 'Write')).toEqual([]);
 });
 
+const unrelated = ['my-audit', 'echo lat'];
+const launchers = [
+  'lat',
+  'npx lat.md@latest',
+  'npx @plebeiantech/lat.md@latest',
+  '/opt/bin/lat',
+  '"/opt/node bin/node" "/old project/dist/src/cli/index.js"',
+  '/bin/node --import tsx /old/src/cli/index.ts',
+];
+
 it.each(['PostToolUse', 'PostToolUseFailure'])(
   'defers only the project event %s and honors disable',
   (event) => {
@@ -100,18 +110,6 @@ it.each(['PostToolUse', 'PostToolUseFailure'])(
     writeFileSync(
       join(stub, 'index.js'),
       'process.stdout.write(process.argv.at(-1))',
-    );
-    writeFileSync(
-      join(root, '.claude/settings.json'),
-      JSON.stringify({
-        hooks: {
-          [event]: [
-            {
-              hooks: [{ type: 'command', command: 'lat hook claude ' + event }],
-            },
-          ],
-        },
-      }),
     );
     const run = (name: string, disable = '') =>
       execFileSync(
@@ -130,8 +128,34 @@ it.each(['PostToolUse', 'PostToolUseFailure'])(
       );
     const other =
       event === 'PostToolUse' ? 'PostToolUseFailure' : 'PostToolUse';
-    expect(run(event)).toBe('');
+    for (const bin of [...unrelated, ...launchers]) {
+      const command = bin + ' hook claude ' + event;
+      const hooks = { [event]: [{ hooks: [{ type: 'command', command }] }] };
+      writeFileSync(
+        join(root, '.claude/settings.json'),
+        JSON.stringify({ hooks }),
+      );
+      expect(run(event), bin).toBe(unrelated.includes(bin) ? event : '');
+    }
     expect(run(other)).toBe(other);
     expect(run(other, '1')).toBe('');
   },
 );
+
+it('preserves unrelated lifecycle commands and upgrades only Lat launchers', () => {
+  const file = join(root, '.claude/settings.json');
+  const command = (bin: string) => bin + ' hook claude PostToolUseFailure';
+  const commands = [...unrelated, ...launchers].map((bin) => ({
+    type: 'command',
+    command: command(bin),
+  }));
+  writeFileSync(
+    file,
+    JSON.stringify({ hooks: { PostToolUseFailure: [{ hooks: commands }] } }),
+  );
+  syncLatHooks(file, 'global', 'claude', root, false);
+  const { hooks } = JSON.parse(readFileSync(file, 'utf8'));
+  expect(forTool(hooks.PostToolUseFailure, 'Bash')).toEqual(
+    [...unrelated, 'lat'].map(command),
+  );
+});

@@ -1,4 +1,4 @@
-import { toolMatchers } from '../fork/memory/install.js';
+import { isLatHookCommand, toolMatchers } from '../fork/memory/install.js';
 import { installGitHook, isGitWorktree } from './git-hook-install.js';
 import {
   EXPERIMENTS,
@@ -112,16 +112,6 @@ function latHookCommand(
   event: string,
 ): string {
   return `${latBinString(style)} hook ${agent} ${event}`;
-}
-
-/** Recognize Lat's lifecycle command, not unrelated commands mentioning Lat. */
-function isLatHookCommand(command: unknown): boolean {
-  return (
-    typeof command === 'string' &&
-    /\bhook\s+(?:claude|codex|cursor)\s+(?:UserPromptSubmit|Stop|stop|PostToolUse|PostToolUseFailure|postToolUse)(?:\s|$)/.test(
-      command,
-    )
-  );
 }
 
 /** Existing agent settings alone do not mean Lat was installed for that agent. */
