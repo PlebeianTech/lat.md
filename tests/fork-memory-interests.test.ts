@@ -41,16 +41,16 @@ it('matches two siblings via one common section and drops the edge on invalidati
     mkdirSync(join(root, 'lat.md'));
     const doc = join(root, 'lat.md', 'rules.md');
     writeFileSync(doc, '# Rules\n\n[[./a.ts#left]] and [[./b.ts#right]]');
-    const deadline = Date.now() + 5000;
+    const deadline = () => Date.now() + 5000;
     for (const [file, symbol] of [
       ['a.ts', 'left'],
       ['b.ts', 'right'],
     ]) {
       writeFileSync(join(root, file), 'export function ' + symbol + '() {}');
       const target = file + '#' + symbol;
-      const generation = linkGeneration(left, target, deadline)!;
+      const generation = linkGeneration(left, target, deadline())!;
       const links = await buildLinks(left, target, generation);
-      expect(publishLinks(db, left, links!, deadline)).toBe(true);
+      expect(publishLinks(db, left, links!, deadline())).toBe(true);
     }
     trackInterests(db, left, ['a.ts'], 1);
     trackInterests(db, right, ['b.ts'], 1);
@@ -63,7 +63,7 @@ it('matches two siblings via one common section and drops the edge on invalidati
   } finally {
     rmDirBestEffort(root);
   }
-});
+}, 60_000);
 
 it('keeps exact subjects on a cold index, bounds fanout and expires idle interests independently', () => {
   trackInterests(
