@@ -38,6 +38,11 @@ export async function singleflight<T>(
         db.exec(`CREATE TABLE IF NOT EXISTS leases(
        scope TEXT,key TEXT,token TEXT,generation INTEGER,expires INTEGER,PRIMARY KEY(scope,key))`);
         const now = Date.now();
+        // Polling a live lease must not compete with the owner for the writer lock.
+        const active = db
+          .prepare('SELECT 1 FROM leases WHERE scope=? AND key=? AND expires>?')
+          .get(scope.key, key, now);
+        if (active) return { waiting: true };
         const row = db
           .prepare(
             `INSERT INTO leases VALUES(?,?,?,1,?)

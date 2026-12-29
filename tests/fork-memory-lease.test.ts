@@ -123,3 +123,27 @@ it('checks after acquiring before starting expensive work', async () => {
   ).toBe(7);
   expect(compute).not.toHaveBeenCalled();
 });
+
+it('can keep probing a live lease while another connection holds the writer lock', async () => {
+  const { DatabaseSync } = await import('node:sqlite');
+  let finish!: () => void;
+  const pending = new Promise<null>((resolve) => {
+    finish = () => resolve(null);
+  });
+  const owner = singleflight(scope, 'active', {
+    ...options(),
+    compute: () => pending,
+  });
+  const writer = new DatabaseSync(join(scope.dir, 'working.db'));
+  try {
+    writer.exec('BEGIN IMMEDIATE');
+    const probe = vi.fn().mockReturnValueOnce(null).mockReturnValue(7);
+    expect(await singleflight(scope, 'active', { ...options(), probe })).toBe(
+      7,
+    );
+  } finally {
+    writer.close();
+    finish();
+    await owner;
+  }
+});
