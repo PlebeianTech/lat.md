@@ -1,0 +1,232 @@
+import { createHash } from 'node:crypto';
+import { lstatSync, readdirSync, readFileSync } from 'node:fs';
+import { dirname, join, resolve } from 'node:path';
+import { PARSER_CACHE_VERSION } from '@plebeiantech/lat.md-core/parser-cache';
+import { plainStyler } from '@plebeiantech/lat.md-core/context';
+import type { Section } from '@plebeiantech/lat.md-core/lattice-model';
+import { normalizeRepositoryPath } from '@plebeiantech/lat.md-core/repository-path';
+import { projectPath, type MemoryScope } from './scope.js';
+import type { MemoryDb } from './db.js';
+
+type Location = Pick<Section, 'id' | 'filePath' | 'startLine'>;
+export interface Links {
+  generation: string;
+  symbol: { file: string; name: string };
+  direct: { section: Location; sources: string[] }[];
+  specs: { section: Location }[];
+}
+
+// Review mode follows comments only in the selected file. Any document can
+// introduce a new link, rename a heading or make a short reference ambiguous.
+export function linkGeneration(
+  scope: MemoryScope,
+  target: string,
+  deadline: number,
+): string | null {
+  try {
+    const file = normalizeRepositoryPath(target.split('#')[0]);
+    if (Date.now() >= deadline || !file || !projectPath(scope, file))
+      return null;
+    const hash = createHash('sha256')
+      .update('review-v1:' + PARSER_CACHE_VERSION)
+      .update(process.env._LAT_DISABLE_RG ?? '');
+    function stamp(path: string) {
+      if (Date.now() >= deadline) throw new Error('deadline');
+      const s = lstatSync(resolve(scope.root, path), {
+        bigint: true,
+        throwIfNoEntry: false,
+      });
+      if (s?.isSymbolicLink()) throw new Error('symlink');
+      hash.update(
+        JSON.stringify([
+          path,
+          String(s?.ino),
+          String(s?.size),
+          String(s?.mtimeNs),
+          String(s?.ctimeNs),
+        ]),
+      );
+    }
+    function docs(dir: string) {
+      for (const entry of readdirSync(join(scope.root, dir), {
+        withFileTypes: true,
+      }).sort((a, b) => (a.name < b.name ? -1 : 1))) {
+        if (Date.now() >= deadline) throw new Error('deadline');
+        const path = join(dir, entry.name);
+        if (
+          entry.isDirectory() &&
+          !entry.name.startsWith('.') &&
+          entry.name !== 'node_modules'
+        )
+          docs(path);
+        else if (entry.name.endsWith('.md') || entry.name === '.gitignore')
+          stamp(path);
+      }
+    }
+    stamp(file);
+    for (let dir = dirname(file); ; dir = dirname(dir)) {
+      for (const config of [
+        '.gitignore',
+        '.ignore',
+        '.rgignore',
+        '.lat-ui-build',
+      ])
+        stamp(join(dir, config));
+      if (dir === '.') break;
+    }
+    const git = join(scope.root, '.git');
+    const metadata = lstatSync(git, { throwIfNoEntry: false });
+    if (metadata?.isDirectory()) stamp('.git/index');
+    else if (metadata?.isFile() && metadata.size < 4096) {
+      const dir = readFileSync(git, 'utf8')
+        .trim()
+        .match(/^gitdir: (.+)$/)?.[1];
+      if (!dir) return null;
+      stamp(resolve(scope.root, dir, 'index'));
+    }
+    if (!lstatSync(join(scope.root, 'lat.md')).isDirectory()) return null;
+    docs('lat.md');
+    return hash.digest('hex');
+  } catch {
+    return null;
+  }
+}
+
+export async function buildLinks(
+  scope: MemoryScope,
+  target: string,
+  generation: string,
+  onBuild?: () => void | Promise<void>,
+): Promise<Links | undefined> {
+  const { loadImpactIndex, collectSymbolEvidence } =
+    await import('../../cli/impact.js');
+  const projectRoot = scope.root;
+  await onBuild?.();
+  const index = await loadImpactIndex(
+    {
+      projectRoot,
+      latDir: join(projectRoot, 'lat.md'),
+      mode: 'cli',
+      styler: plainStyler,
+    },
+    { joinCommentSymbols: false },
+  );
+  const evidence = await collectSymbolEvidence(
+    index,
+    projectRoot,
+    target,
+    'review',
+  );
+  if (!evidence) return;
+  const location = ({ id, filePath, startLine }: Section) => ({
+    id,
+    filePath,
+    startLine,
+  });
+  return {
+    generation,
+    symbol: evidence.symbol,
+    direct: evidence.direct.map(({ section, sources }) => ({
+      section: location(section),
+      sources,
+    })),
+    specs: evidence.specs.map(({ section }) => ({
+      section: location(section),
+    })),
+  };
+}
+
+function indexed(db: MemoryDb) {
+  return db
+    .prepare(
+      "SELECT 1 FROM sqlite_master WHERE type='table' AND name='review_links'",
+    )
+    .get();
+}
+export function readLinks(
+  db: MemoryDb,
+  scope: MemoryScope,
+  target: string,
+  generation: string,
+  deadline: number,
+): Links | null {
+  if (!indexed(db)) return null;
+  const row = db
+    .prepare(
+      'SELECT value FROM review_links WHERE scope=? AND target=? AND generation=? AND expires>?',
+    )
+    .get(scope.key, target, generation, Date.now());
+  if (!row || generation !== linkGeneration(scope, target, deadline))
+    return null;
+  return JSON.parse(String(row.value));
+}
+
+// Called inside the lease owner's publication transaction.
+export function publishLinks(
+  db: MemoryDb,
+  scope: MemoryScope,
+  value: Links,
+  deadline: number,
+): boolean {
+  const { file, name } = value.symbol;
+  const target = file + '#' + name;
+  if (linkGeneration(scope, target, deadline) !== value.generation)
+    return false;
+  db.exec(`CREATE TABLE IF NOT EXISTS review_links(scope TEXT,target TEXT,generation TEXT,value TEXT,expires INTEGER,PRIMARY KEY(scope,target));
+ CREATE TABLE IF NOT EXISTS review_edges(scope TEXT,target TEXT,subject TEXT,neighbor TEXT,PRIMARY KEY(scope,subject,neighbor,target));
+ CREATE INDEX IF NOT EXISTS review_target ON review_edges(scope,target)`);
+  db.prepare('INSERT OR REPLACE INTO review_links VALUES(?,?,?,?,?)').run(
+    scope.key,
+    target,
+    value.generation,
+    JSON.stringify(value),
+    Date.now() + 3600000,
+  );
+  db.prepare('DELETE FROM review_edges WHERE scope=? AND target=?').run(
+    scope.key,
+    target,
+  );
+  const edge = db.prepare('INSERT OR IGNORE INTO review_edges VALUES(?,?,?,?)');
+  for (const { section } of [...value.direct, ...value.specs]) {
+    for (const source of [file, target]) {
+      for (const dest of [section.id, section.filePath]) {
+        edge.run(scope.key, target, source, dest);
+        edge.run(scope.key, target, dest, source);
+      }
+    }
+  }
+  return true;
+}
+
+export function expandSubjects(
+  db: MemoryDb,
+  scope: MemoryScope,
+  subjects: string[],
+  limit: number,
+  deadline: number,
+): string[] {
+  const result = new Set(subjects.slice(0, limit));
+  if (
+    !result.size ||
+    result.size >= limit ||
+    Date.now() >= deadline ||
+    !indexed(db)
+  )
+    return [...result];
+  const rows =
+    db.prepare(`SELECT target,neighbor,generation FROM review_edges JOIN review_links USING(scope,target)
+ WHERE scope=? AND subject=? AND expires>? ORDER BY neighbor,target LIMIT ?`);
+  const generations = new Map<string, string | null>();
+  for (const subject of subjects) {
+    if (Date.now() >= deadline || result.size >= limit) break;
+    for (const row of rows.all(scope.key, subject, Date.now(), limit)) {
+      if (Date.now() >= deadline || result.size >= limit) break;
+      const target = String(row.target);
+      if (!generations.has(target))
+        generations.set(target, linkGeneration(scope, target, deadline));
+      if (generations.get(target) === row.generation)
+        result.add(String(row.neighbor));
+    }
+  }
+  return [...result];
+}
