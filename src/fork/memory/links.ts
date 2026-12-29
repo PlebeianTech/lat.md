@@ -170,7 +170,10 @@ export function publishLinks(
 ): boolean {
   const { file, name } = value.symbol;
   const target = file + '#' + name;
-  if (linkGeneration(scope, target, deadline) !== value.generation)
+  if (
+    !value.generation ||
+    linkGeneration(scope, target, deadline) !== value.generation
+  )
     return false;
   db.exec(`CREATE TABLE IF NOT EXISTS review_links(scope TEXT,target TEXT,generation TEXT,value TEXT,expires INTEGER,PRIMARY KEY(scope,target));
  CREATE TABLE IF NOT EXISTS review_edges(scope TEXT,target TEXT,subject TEXT,neighbor TEXT,PRIMARY KEY(scope,subject,neighbor,target));
@@ -224,7 +227,7 @@ export function expandSubjects(
       const target = String(row.target);
       if (!generations.has(target))
         generations.set(target, linkGeneration(scope, target, deadline));
-      if (generations.get(target) === row.generation)
+      if (row.generation && generations.get(target) === row.generation)
         result.add(String(row.neighbor));
     }
   }

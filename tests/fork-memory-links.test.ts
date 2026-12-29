@@ -120,3 +120,14 @@ it('follows the separate index in a linked worktree', () => {
   writeFileSync(join(git, 'index'), 'changed');
   expect(generation()).not.toBe(before);
 });
+it('does not publish when a generation cannot be determined', async () => {
+  const value = (await build())!;
+  unlinkSync(join(root, 'a.ts'));
+  const missing = linkGeneration(scope, target, deadline());
+  expect(missing).toBeNull();
+  expect(
+    withDb(scope, deadline(), (db) =>
+      publishLinks(db, scope, { ...value, generation: missing! }, deadline()),
+    ),
+  ).toBe(false);
+});
