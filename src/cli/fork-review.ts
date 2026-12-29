@@ -1,3 +1,14 @@
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { parseSections } from '@plebeiantech/lat.md-core/lattice';
+import { flattenSections } from '@plebeiantech/lat.md-core/lattice-model';
+import { lookupReview } from '../fork/memory/review.js';
+import {
+  resolveScope,
+  projectPath,
+  type MemoryScope,
+} from '../fork/memory/scope.js';
+import type { Links } from '../fork/memory/links.js';
 import type { Command } from 'commander';
 import { handleResult } from '@plebeiantech/lat.md-core/cli';
 import { resolveContext } from '@plebeiantech/lat.md-core/cli/context';
@@ -18,7 +29,11 @@ import {
 
 const BUDGET_BYTES = 2500;
 
-function describe(section: Section, label: string, excerpt = ''): string {
+function describe(
+  section: Pick<Section, 'id' | 'filePath' | 'startLine'>,
+  label: string,
+  excerpt = '',
+): string {
   const id = cleanUntrustedId(section.id);
   const location = `${cleanUntrustedId(section.filePath)}:${section.startLine}`;
   return `- [${label}] [[${id}]] (${location})${excerpt}`;
@@ -46,20 +61,68 @@ function formatReview(header: string, rows: string[], note: string): string {
   return [...lines, hidden(dropped)].join('\n');
 }
 
+function currentSections(scope: MemoryScope, links: Links) {
+  const sections = new Map<string, Section>();
+  for (const path of new Set(
+    links.direct.map(({ section }) => section.filePath),
+  )) {
+    if (!path.startsWith('lat.md/') || projectPath(scope, path) !== path)
+      return;
+    const file = join(scope.root, path);
+    for (const section of flattenSections(
+      parseSections(file, readFileSync(file, 'utf8'), scope.root),
+    ))
+      sections.set(section.id, section);
+  }
+  const direct = [];
+  for (const { section, sources } of links.direct) {
+    const current = sections.get(section.id);
+    if (
+      !current ||
+      current.filePath !== section.filePath ||
+      current.startLine !== section.startLine
+    )
+      return;
+    direct.push({ section: current, sources });
+  }
+  return { ...links, direct };
+}
+
+async function reviewEvidence(
+  ctx: CmdContext,
+  query: string,
+  includeCallers: boolean,
+) {
+  const scope = resolveScope(ctx.projectRoot);
+  if (scope && join(scope.root, 'lat.md') === ctx.latDir) {
+    const links = await lookupReview(
+      scope,
+      query,
+      Date.now() + 10000,
+      undefined,
+      includeCallers,
+    );
+    if (links) {
+      try {
+        const current = currentSections(scope, links);
+        if (current) return current;
+      } catch {
+        // The file moved between lookup and display. Resolve again below.
+      }
+    }
+  }
+  const index = await loadImpactIndex(ctx, { joinCommentSymbols: false });
+  return collectSymbolEvidence(index, ctx.projectRoot, query, 'review');
+}
+
 async function reviewSymbol(
   ctx: CmdContext,
   query: string,
   includeCallers: boolean,
 ): Promise<CmdResult> {
-  const index = await loadImpactIndex(ctx, { joinCommentSymbols: false });
   let evidence;
   try {
-    evidence = await collectSymbolEvidence(
-      index,
-      ctx.projectRoot,
-      query,
-      'review',
-    );
+    evidence = await reviewEvidence(ctx, query, includeCallers);
   } catch (error) {
     if (!(error instanceof AmbiguousReviewSymbol)) throw error;
     return { output: `error: ${error.message}`, isError: true };
@@ -102,6 +165,7 @@ async function reviewSymbol(
       } else {
         note =
           'Caller evidence from a configured provider (index revision unknown).';
+        const index = await loadImpactIndex(ctx, { joinCommentSymbols: false });
         const linked = await Promise.all(
           callers
             .slice(0, 3)
