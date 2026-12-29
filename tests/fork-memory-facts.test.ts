@@ -126,3 +126,25 @@ it('identifies repeated executions independently and suppresses a replay', () =>
   ).toBeNull();
   expect(makeFact({ ...scope, recipient: null }, 'e', 100, exit)).toBeNull();
 });
+
+it('excludes bare mentions, nested names and headings inside examples', () => {
+  writeFileSync(
+    join(scope.root, 'a.ts'),
+    '// function hidden() {}\nclass A {}\nfunction run() {}',
+  );
+  for (const symbol of ['hidden', 'A#run'])
+    expect
+      .soft(record({ kind: 'symbol', path: 'a.ts', symbol, revision }))
+      .toBeNull();
+  writeFileSync(
+    join(scope.root, 'lat.md', 'guide.md'),
+    '# Guide\n~~~md\n## Example\n~~~',
+  );
+  expect(
+    record({
+      kind: 'section',
+      section: 'lat.md/guide#Guide#Example',
+      revision,
+    }),
+  ).toBeNull();
+});

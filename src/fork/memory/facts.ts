@@ -59,12 +59,18 @@ function sectionExists(scope: MemoryScope, section: string): boolean {
     return false;
   const text = projectFile(scope, path + '.md')?.toString();
   if (!text) return false;
+  // Admit plain ATX headings only. Stop at constructs that require a
+  // Markdown parser so an example cannot become a shared identifier.
   const chain: string[] = [];
+  const expected = headings.join('#');
   for (const line of text.split(/\r?\n/)) {
-    const match = /^(#{1,6})\s+(.+)$/.exec(line);
+    if (/^\s*(?:\x60{3}|~{3}|<|---)/.test(line)) return false;
+    const match = /^(#{1,6})[ \t]+(.+)$/.exec(line);
     if (!match) continue;
-    chain.splice(match[1].length - 1, chain.length, match[2].trim());
-    if (chain.join('#') === headings.join('#')) return true;
+    const heading = match[2].trim();
+    if (!/^[\p{L}\p{N} .(),:/_-]+$/u.test(heading)) return false;
+    chain.splice(match[1].length - 1, chain.length, heading);
+    if (chain.join('#') === expected) return true;
   }
   return false;
 }
@@ -93,13 +99,19 @@ function validObservation(scope: MemoryScope, o: Observation): boolean {
         !file() ||
         typeof o.symbol !== 'string' ||
         o.symbol.length > 128 ||
-        !/^[a-zA-Z_$][\w$]*(?:#[a-zA-Z_$][\w$]*)*$/.test(o.symbol)
+        !/^[a-zA-Z_$][\w$]*$/.test(o.symbol) ||
+        !/\.[cm]?[jt]s$/.test(o.path)
       )
         return false;
       const text = projectFile(scope, o.path)?.toString();
       if (!text) return false;
-      const names = new Set(text.match(/[a-zA-Z_$][\w$]*/g));
-      return o.symbol.split('#').every((name) => names.has(name));
+      // Synchronous sharing admits only a leading declaration. Review uses
+      // the full asynchronous parser for nested and other language symbols.
+      const name =
+        /^\s*(?:export\s+(?:default\s+)?)?(?:(?:async\s+)?function|class|const)\s+([\w$]+)(?=\s*[({=])/.exec(
+          text,
+        )?.[1];
+      return name === o.symbol;
     }
     case 'section':
       return only('section', 'revision') && sectionExists(scope, o.section);
