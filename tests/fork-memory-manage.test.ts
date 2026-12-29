@@ -1,52 +1,64 @@
-import { spawnSync } from 'node:child_process';
+import { execFileSync } from 'node:child_process';
 import { mkdirSync, mkdtempSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { expect, test } from 'vitest';
+import { Command } from 'commander';
+import { expect, test, vi } from 'vitest';
+import { registerHistoryCommand } from '../src/fork/memory/history-cli.js';
 import { rmDirBestEffort } from './util.js';
 
-test('lat history requires a known provider and revokes its grant without a graph', ({
+test('lat history requires a known provider and revokes its grant without a graph', async ({
   onTestFinished,
 }) => {
   const home = mkdtempSync(join(tmpdir(), 'lat-manage-'));
-  onTestFinished(() => rmDirBestEffort(home));
+  onTestFinished(() => {
+    vi.restoreAllMocks();
+    vi.unstubAllEnvs();
+    rmDirBestEffort(home);
+  });
+  vi.stubEnv('HOME', home);
+  vi.stubEnv('LAT_USAGE', '1');
   const root = join(home, 'project');
   mkdirSync(root);
-  function run(...args: string[]) {
-    return spawnSync(
-      process.execPath,
-      [
-        '--import',
-        'tsx',
-        'src/cli/index.ts',
-        '--dir',
-        root,
-        'history',
-        ...args,
-      ],
-      {
-        encoding: 'utf8',
-        env: { ...process.env, HOME: home, LAT_USAGE: '1' },
-      },
-    );
+  const out = vi.spyOn(console, 'log').mockImplementation(() => {});
+  async function run(...args: string[]) {
+    const program = new Command()
+      .exitOverride()
+      .configureOutput({ writeErr: () => {} })
+      .option('--dir <path>');
+    registerHistoryCommand(program);
+    await program.parseAsync(['--dir', root, 'history', ...args], {
+      from: 'user',
+    });
+    const text = out.mock.calls.at(-1)![0];
+    expect(text).not.toContain(home);
+    return JSON.parse(text);
   }
-  expect(run('enable', 'other').status).toBe(1);
-  expect(run('enable').status).toBe(1);
-  function operation(action: string, provider = 'codex') {
-    const result = run(action, provider);
-    expect(result.status, result.stderr).toBe(0);
-    expect(result.stdout).not.toContain(home);
-    return JSON.parse(result.stdout);
-  }
-  expect(operation('status').enabled).toBe(false);
-  expect(operation('enable')).toMatchObject({
+  await expect(run('enable', 'other')).rejects.toThrow();
+  await expect(run('enable')).rejects.toThrow();
+  expect((await run('status', 'codex')).enabled).toBe(false);
+  const response = execFileSync(
+    process.execPath,
+    [
+      '--import',
+      'tsx',
+      'src/cli/index.ts',
+      '--dir',
+      root,
+      'history',
+      'enable',
+      'codex',
+    ],
+    { encoding: 'utf8' },
+  );
+  expect(JSON.parse(response)).toMatchObject({
     provider: 'codex',
     enabled: true,
     message: expect.stringMatching(/model|hosted/i),
   });
-  expect(operation('status').enabled).toBe(true);
-  expect(operation('status', 'claude').enabled).toBe(false);
-  expect(operation('disable').enabled).toBe(false);
-  expect(operation('status').enabled).toBe(false);
-  expect(operation('purge').enabled).toBe(false);
-}, 90000);
+  expect((await run('status', 'codex')).enabled).toBe(true);
+  expect((await run('status', 'claude')).enabled).toBe(false);
+  expect((await run('disable', 'codex')).enabled).toBe(false);
+  expect((await run('status', 'codex')).enabled).toBe(false);
+  expect((await run('purge', 'codex')).enabled).toBe(false);
+}, 60000);
